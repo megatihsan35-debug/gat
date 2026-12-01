@@ -206,8 +206,9 @@ def f2r(msp):
     for i in range(len(zones) - 1):
         D.brk(20.7, 29.6, zones[i][1] + 0.0); D.brk(20.7, 29.6, zones[i + 1][0] + 0.0)
     # levels + dims
-    for z, nm in ((GF, 'GF FFL'), (3.0, 'PLATEAU'), (L1, 'L1 FFL'), (top, 'ROOF TOP')):
-        D.level(29.65, z, zf(z), nm)
+    for z, nm in ((GF, 'GF FFL'), (L1, 'L1 FFL'), (top, 'ROOF TOP')):
+        D.level(20.15, z + (0.0 if z != GF else 0.0), zf(z), nm)
+    D.level(27.6, 3.0, zf(3.0), 'PLATEAU')
     D.dim(21.5, 7.80, 25.0, 7.80, 8.55); D.dim(25.0, 7.80, 26.5, 7.80, 8.55); D.dim(22.85, 2.65, 23.15, 2.65, 1.45)
     D.dim(23.0, 3.3, 26.5, 3.3, 4.2)
     D.dim(26.5, 6.85, 26.5, 7.75, 26.0, vertical=True); D.dim(23.0, 7.0, 23.0, 7.75, 24.2, vertical=True)
@@ -225,7 +226,7 @@ def f2r(msp):
     zone_col = {}
     for n, x, z in targets:
         zb = z
-        D.key(n, x, z, 30.9 + (0.0 if n % 2 else 0.9), zb)
+        D.key(n, x, z, 29.05 + (0.0 if n % 2 else 0.75), zb)
     return D, top
 
 # =========================================================================================== A-502 truss
@@ -367,12 +368,11 @@ def node_n1(msp, ox, oy):
     member(D, (0.0, zb + 0.125), (0.0, 1.2), 0.15, 'A-DETL-CUT', None, wall=0.010)
     ang = math.atan2(M.TRUSS['depth'] - 0.25, M.TRUSS['span'] / 4)
     member(D, (0.0, 0.0), (1.25 * math.cos(-ang) * 0 + 0.95, 0.95 * math.tan(ang) * 0 + 0.0), 0.0) if False else None
-    member(D, (0.06, 0.06), (0.06 + 1.1 * math.cos(ang), 0.06 + 1.1 * math.sin(ang)), 0.15, 'A-DETL-MED', None, wall=0.010)
     a = math.atan2(M.TRUSS['depth'] - 0.25, M.TRUSS['span'] / 4); L = 1.3
     member(D, (0.0, zb), (L * math.cos(a) * 0.0 + 0.0, 0.0), 0.0) if False else None
     member(D, (0.0, M.TRUSS['depth'] - 0.25), (M.TRUSS['span'] / 4, 0.0), 0.15, 'A-DETL-MED') if False else None
     # gusset plate
-    D.add(Polygon([(-0.18, -0.10), (0.55, -0.10), (0.55, 0.12), (0.10, 0.55), (-0.18, 0.55)]), 'A-DETL-MED')
+    D.add(Polygon([(-0.18, -0.10), (0.45, -0.10), (0.45, 0.14), (0.12, 0.45), (-0.18, 0.45)]), 'A-DETL-MED')
     # bearing plate, grout, column head, HD bolts, slotted note
     D.rect(-0.225, -0.165, 0.225, -0.135, 'A-DETL-CUT', 'steel')
     D.rect(-0.225, -0.205, 0.225, -0.165, 'A-DETL-FINE', 'grout')

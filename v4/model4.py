@@ -405,5 +405,22 @@ def run():
     open(os.path.join(OUT, 'make_tags.rb'), 'w').write('\n'.join(rb) + '\n')
     return p
 
+
+def render_glb():
+    """textured GLB with components for Cycles renders (v3 render_model materials)"""
+    import render_model as R
+    if not BANDS:
+        M.build(); site(); building()
+    groups = {}
+    for tg, d_ in BANDS.items():
+        for k, ms in d_.items(): groups.setdefault(k, []).extend(ms)
+    groups = {k: trimesh.util.concatenate(v) for k, v in groups.items()}
+    inst = [(c, Tm) for t_, c, Tm in ITEMS]
+    p = os.path.join(OUT, 'titik-temu-v4-render.glb')
+    R.export_glb(groups, R.library(), inst, p)
+    print('render glb', round(os.path.getsize(p) / 1e6, 1), 'MB')
+    return p
+
 if __name__ == '__main__':
-    run()
+    if 'render' in sys.argv: render_glb()
+    else: run()
