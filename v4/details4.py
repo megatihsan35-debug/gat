@@ -239,7 +239,7 @@ TRUSS_NOTES = [
  'RC COLUMN Ø400 ON RING F (GRID 10 + 12), PILE CAP 1500 x 1500 BELOW',
  'L1 SLAB 150 RC ON 0.9 PROFILED STEEL DECK + UB 305 x 165 SECONDARY BEAMS INTO THE BOTTOM CHORD',
  'RADIAL CANTILEVER TRUSS (GRID 11) LANDS ON THE MID NODE N2: END PLATE + 8 Nr M24 GR 8.8',
- 'FACADE: LOW-E DGU BETWEEN THE TRUSS MEMBERS, GLASS ABOVE TO THE ROOF; NO FINS ON THE TRUSS FACADE',
+ 'FACADE: LOW-E DGU ON THE INSIDE FACE OF THE TRUSS, SO THE BRONZE TRUSS IS SEEN FROM LAMAN TEMU; GLASS ABOVE TO THE ROOF; NO FINS HERE',
  'FIRE: 60 MIN THIN-FILM INTUMESCENT, TOP COAT PVDF BRONZE (THE ONE BRONZE ELEMENT IN THE BUILDING)',
  'PRELIMINARY SIZES: CHORD FORCE ≈ 780 KN (M ≈ 2,650 KNM / 3.45 M LEVER ARM) - C&S ENGINEER TO CONFIRM',
 ]
@@ -340,8 +340,8 @@ def truss_xsec(msp, ox, oy):
     D.add(Polygon([(-2.4, FFL['L1'] - 0.19), (-0.14, FFL['L1'] - 0.19), (-0.14, FFL['L1'] - 0.50), (-2.4, FFL['L1'] - 0.50)]), 'S-BEAM')
     D.rect(-0.14, FFL['L1'] - 0.50, -0.125, FFL['L1'] - 0.03, 'A-DETL-CUT', 'steel')        # fin plate
     # glazing in the truss plane (outer face) + transom at the chords
-    D.rect(0.13, zb + 0.13, 0.16, zt - 0.13, 'A-DETL-MED', 'glass')
-    D.rect(0.125, zb - 0.05, 0.20, zb + 0.13, 'A-DETL-MED', 'alu'); D.rect(0.125, zt - 0.13, 0.20, zt + 0.05, 'A-DETL-MED', 'alu')
+    D.rect(-0.175, zb + 0.13, -0.145, zt - 0.13, 'A-DETL-MED', 'glass')
+    D.rect(-0.20, zb + 0.125, -0.13, zb + 0.20, 'A-DETL-MED', 'alu'); D.rect(-0.20, zt - 0.20, -0.13, zt - 0.125, 'A-DETL-MED', 'alu')
     # ceiling tie + plan bracing at +11.500 (inside)
     D.rect(-2.4, zt - 0.13, -0.125, zt + 0.12, 'S-BEAM')
     D.text('TIE UB 254 x 146 TO THE PLAN-BRACED CEILING', -1.3, zt + 0.35, 2.2)
@@ -355,7 +355,7 @@ def truss_xsec(msp, ox, oy):
     D.text('HALL (INSIDE)', -1.3, FFL['L1'] + 1.5, 2.6); D.text('LAMAN TEMU', -1.0, FFL['L1'] - 1.0, 2.6)
     D.text('OUTSIDE', 0.8, FFL['L1'] + 1.5, 2.6, rot=90)
     D.level(0.95, FFL['L1'], zf(FFL['L1']), 'L1 FFL')
-    keys = [(1, 0.0, zt + 0.12), (2, 0.0, zb - 0.12), (4, 0.0, (zb + zt) / 2), (8, -1.4, FFL['L1'] - 0.1), (10, 0.145, (zb + zt) / 2 + 0.4), (11, 0.125, zt - 0.05)]
+    keys = [(1, 0.0, zt + 0.12), (2, 0.0, zb - 0.12), (4, 0.0, (zb + zt) / 2), (8, -1.4, FFL['L1'] - 0.1), (10, -0.16, (zb + zt) / 2 + 0.4), (11, 0.125, zt - 0.05)]
     for n_, x, z in keys: D.key(n_, x, z, x + (0.7 if x >= 0 else -0.5), z + 0.25)
     return D
 

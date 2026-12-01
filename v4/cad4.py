@@ -21,7 +21,7 @@ LAYERS = {
     'A-FLOR-LEVL': (7, 'Continuous', 18), 'A-FLOR-PATT': (9, 'Continuous', 0), 'A-FLOR-VOID': (8, 'Continuous', 13),
     'A-FURN': (8, 'Continuous', 13), 'P-FIXT': (5, 'Continuous', 18), 'A-AREA-IDEN': (7, 'Continuous', 18),
     'A-ANNO-TEXT': (7, 'Continuous', 18), 'A-ANNO-DIMS': (1, 'Continuous', 13), 'A-ANNO-SYMB': (7, 'Continuous', 25),
-    'A-ANNO-NOTE': (3, 'Continuous', 13), 'A-GRID': (1, 'CENTER', 13), 'A-GRID-IDEN': (1, 'Continuous', 18),
+    'A-ANNO-NOTE': (3, 'Continuous', 13), 'A-GRID': (1, 'CENTER2', 13), 'A-GRID-IDEN': (1, 'Continuous', 18),
     'S-COLS': (7, 'Continuous', 35), 'S-COLS-PATT': (250, 'Continuous', 0), 'S-BEAM': (8, 'HIDDEN', 18),
     'S-TRUS': (30, 'Continuous', 50), 'S-TRUS-OVHD': (30, 'HIDDEN', 25), 'S-FNDN': (8, 'HIDDEN', 18),
     'A-ROOF': (7, 'Continuous', 35), 'A-ROOF-OTLN': (7, 'Continuous', 25), 'A-ROOF-PATT': (9, 'Continuous', 0),
@@ -46,6 +46,8 @@ def new_doc():
     doc.units = units.MM
     doc.header['$MEASUREMENT'] = 1; doc.header['$INSUNITS'] = 4; doc.header['$LUNITS'] = 2
     doc.header['$LTSCALE'] = 1.0; doc.header['$PSLTSCALE'] = 1; doc.header['$LWDISPLAY'] = 1
+    if 'HIDDEN' not in doc.linetypes:
+        doc.linetypes.add('HIDDEN', pattern=[9.525, 6.35, -3.175], description='Hidden __ __ __')
     for n, (c, lt, lw) in LAYERS.items():
         ly = doc.layers.add(n, color=c, linetype=lt)
         ly.dxf.lineweight = lw if lw else 0

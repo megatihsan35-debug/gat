@@ -380,14 +380,10 @@ def draw_grid(msp, fl):
         msp.add_circle(mm(C), rr * 1000, dxfattribs=dict(layer='A-GRID'))
         b = 47.7 if rk in 'ACE' else 49.7
         p = P(rr, 357.0 if rk in 'ACE' else 352.5)
-    # ring bubbles on a leader to the north-east, outside the plan
-    for i, (rk, rr) in enumerate(RING.items()):
+    # ring bubbles sit on their ring inside the Timur gate pass (always open on every floor)
+    for rk, rr in RING.items():
         if fl == 'L2' and rk not in 'ABC': continue
-        b = 3.0 + 0.0
-        p_on = P(rr, -9.0); lab = p_on + np.array([0, 0]) + d(-9.0) * 0
-        tip = np.array([C[0] - 20.0 - 2.6 * (5 - i), C[1] + 35.5])
-        msp.add_line(mm(p_on), mm(tip), dxfattribs=dict(layer='A-GRID'))
-        ref = msp.add_blockref('GRID-BUBBLE', mm(tip + np.array([0, 1.0])), dxfattribs=dict(layer='A-GRID-IDEN', xscale=SCALE * 0.6, yscale=SCALE * 0.6))
+        ref = msp.add_blockref('GRID-BUBBLE', mm(P(rr, M.bc(2) + 2.2)), dxfattribs=dict(layer='A-GRID-IDEN', xscale=SCALE * 0.45, yscale=SCALE * 0.45))
         ref.add_auto_attribs(dict(GRID=rk))
 
 def draw_columns(msp, fl):
@@ -487,7 +483,7 @@ def gaps_bridge(msp, fl):
     # fins on ring F (open at the gates, none on the truss facade)
     skip = [M.sector(g(k), g(k) + DB, 20, 30) for k in M.GATES.values()] + [M.sector(g(9), g(11), 20, 30)]
     e2 = M.EXT['E2']; O2, a2, n2 = M.ext_stair_frame(e2)
-    skip.append(M.sector(M.brg(O2) - 0.8, M.brg(O2 + a2 * 1.8) + 0.8, 20, 30))
+    skip.append(M.sector(M.brg(O2) - 0.8, M.brg(O2) + ((M.brg(O2 + a2 * 1.8) - M.brg(O2) + 180) % 360 - 180) + 0.8, 20, 30))
     skip = unary_union(skip)
     for i in range(int(360 / 1.5)):
         b = i * 1.5 + 0.75
