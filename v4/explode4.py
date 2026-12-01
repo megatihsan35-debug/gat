@@ -7,7 +7,7 @@ from shapely.ops import unary_union
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'v3'))
 import plan4 as M, plans4 as PL, model4 as MD, rings as RG
 from plan4 import P, d, g, C, RING, FFL
-OFF = dict(BASE=0.0, GF=7.0, L1=17.0, L2=27.0, ROOF=40.0)
+OFF = dict(BASE=0.0, GF=9.0, L1=9.0, L2=19.0, ROOF=30.0)
 B = {}
 def put(band, mat, m):
     if m is None or not len(m.faces): return
@@ -24,13 +24,16 @@ def run():
         for dx in (-0.35, 0.35):
             q = np.array([x, y]) + d(b) * dx
             put('BASE', 'Concrete', MD.cyl(q, 0.15, GF - 6.0, GF - 1.5, 8))
-    for fl, band, z0, ztop in (('GF', 'GF', GF, lambda p: L1 - M.SLAB), ('L1', 'L1', L1, None), ('L2', 'L2', L2, None)):
+    # each floor plate is shown with the columns + core walls that hold it up (hanging under it)
+    for fl, band, z0, ztop in (('GF', 'L1', GF, lambda p: L1 - M.SLAB), ('L1', 'L2', L1, None), ('L2', 'ROOF', L2, None)):
         for rk, b, x, y, dia in M.columns(fl):
+            if fl == 'L1' and not (rk in 'ABC' and MD.PL_in_l2(b + 0.1) and MD.PL_in_l2(b - 0.1)): band_c = 'ROOF'
+            else: band_c = band
             if fl == 'L2' and not (MD.PL_in_l2(b + 0.1) or MD.PL_in_l2(b - 0.1)): continue
             if fl == 'GF': top = L1 - M.BEAM_RING
             elif fl == 'L1': top = (L2 - M.BEAM_RING) if (rk in 'ABC' and MD.PL_in_l2(b + 0.1) and MD.PL_in_l2(b - 0.1)) else min(MD.roof_under((x, y)), L1 + 6.0)
             else: top = min(MD.roof_under((x, y)), L2 + 4.0)
-            put(band, 'Concrete', MD.cyl((x, y), dia / 2, z0, top, 12))
+            put(band_c, 'Concrete', MD.cyl((x, y), dia / 2, z0, top, 12))
         for t, kind, data in PL.floor_walls(fl):
             if t != 'RC': continue
             gm = PL.wall_poly(kind, data, t)
@@ -74,7 +77,7 @@ def run():
                 ra = r0 + (r1 - r0) * (i + 1) / 12
                 put('L1', 'Bronze-Anodised', MD.bar((*P(r, b), zbot(r) + 0.1), (*P(ra, b), ztp - 0.1), 0.12))
     for b in (g(9), g(11)):
-        put('GF', 'Bronze-Anodised', MD.cyl(P(RING['F'], b), 0.24, GF, L1 - M.BEAM_EDGE, 16))
+        put('L1', 'Bronze-Anodised', MD.cyl(P(RING['F'], b), 0.24, GF, L1 - M.BEAM_EDGE, 16))
     # roof: three tiers as light surfaces + radial rafters
     for k in range(M.NB):
         b0, b1 = g(k), g(k) + M.DB
@@ -91,7 +94,7 @@ def run():
     groups = {k: trimesh.util.concatenate(v) for k, v in B.items()}
     p = os.path.join(MD.OUT, 'titik-temu-v4-structure.glb'); R.export_glb(groups, {}, [], p)
     # anchor points for board labels (3D, after the offsets)
-    lab = dict(BASE=(P(28, 210), GF - 1.0 + OFF['BASE']), GF=(P(28, 210), GF + 2.0 + OFF['GF']), L1=(P(30, 210), L1 + OFF['L1']),
+    lab = dict(BASE=(P(28, 210), GF - 1.0 + OFF['BASE']), GF=(P(26.5, 225), GF + 2.0 + OFF['L1']), L1=(P(30, 210), L1 + OFF['L1']),
                L2=(P(18, 250), L2 + OFF['L2']), ROOF=(P(29, 210), 16.0 + OFF['ROOF']), TRUSS=((M.TRUSS['p0'] + M.TRUSS['p1']) / 2, L1 + 1.9 + OFF['L1']))
     json.dump({k: [float(v[0][0]), float(v[0][1]), float(v[1])] for k, v in lab.items()}, open(os.path.join(MD.OUT, 'structure_labels.json'), 'w'))
     print('wrote', p, round(os.path.getsize(p) / 1e6, 1), 'MB')

@@ -237,21 +237,29 @@ def board07():
 def board08():
     B = Board('08', 'STRUCTURAL SYSTEM', 'RC FRAME ON PILES · 150 SLABS · ONE MEDIUM SPAN (BRONZE)')
     p = os.path.join(RND, 'structure.png')
-    im = Image.open(p); w = 250.0; h = w * im.size[1] / im.size[0]
-    B.img(p, X0 - 4, 34, w, z=2)
+    im = Image.open(p); bb = im.getchannel('A').getbbox(); W0, H0 = im.size
+    pc = os.path.join(IMGD, 'structure_crop.png'); im.crop(bb).save(pc)
+    w = 245.0; h = w * (bb[3] - bb[1]) / (bb[2] - bb[0])
+    if h > 320: h = 320.0; w = h * (bb[2] - bb[0]) / (bb[3] - bb[1])
+    B.img(pc, X0, 36, w, z=2)
     lab = json.load(open(os.path.join(RND, 'structure_cam.json')))
-    names = dict(ROOF='ROOF: 3 STEEL-FRAMED TIERS ON THE WAVE, RADIAL UB RAFTERS ON EVERY GRID', L2='L2: 150 SLAB, INNER RING ONLY',
-                 TRUSS='THE MEDIUM SPAN: 13.7 M STOREY-DEEP PRATT TRUSS + 3 RADIAL CANTILEVER TRUSSES',
-                 L1='L1: 150 SLAB ON RADIAL BEAMS 300x600, RING BEAMS 300x750, EDGE 300x900', GF='GF: RC COLUMNS Ø400 ON 6 RINGS x 24 GRIDS + 2 RC CORES',
+    names = dict(ROOF='ROOF: 3 STEEL-FRAMED TIERS ON THE WAVE, RADIAL UB RAFTERS ON EVERY GRID, ON COLUMNS FROM L1 / L2',
+                 L2='L2: 150 SLAB ON THE INNER RING, ON THE L1 COLUMNS (RINGS A-C)',
+                 L1='L1: 150 SLAB ON RADIAL BEAMS 300x600, RING BEAMS 300x750, EDGE 300x900, ON THE GF COLUMNS + CORES',
+                 GF='GF COLUMNS: RC Ø400 ON 6 RINGS x 24 GRIDS + 2 RC CORES (SHOWN HANGING UNDER THE L1 PLATE THEY CARRY)',
+                 TRUSS='THE MEDIUM SPAN: 13.7 M STOREY-DEEP PRATT TRUSS + 3 RADIAL CANTILEVER TRUSSES + ITS 2 COLUMNS',
                  BASE='PILE CAPS + GROUND BEAMS ON EVERY RING, GF GROUND SLAB 150')
-    order = ['ROOF', 'L2', 'TRUSS', 'L1', 'GF', 'BASE']
-    xt = X0 + 250
+    order = ['ROOF', 'L2', 'L1', 'GF', 'TRUSS', 'BASE']
+    xt = X0 + w + 8; prev = -1e9
     for k in order:
-        u, v = lab[k]; px = X0 - 4 + u * w; py = 34 + (1 - v) * h
-        ty = py - 2
-        B.ax.plot([px, xt - 3], [H - py, H - ty - 2], lw=0.25 * CR.PT, color=ACC if k == 'TRUSS' else INK, zorder=25)
-        B.ax.add_patch(CR.MCircle((px, H - py), 0.9, fc=ACC if k == 'TRUSS' else INK, ec='none', zorder=26))
-        B.text(xt, ty, names[k], 3.2, 'bold' if k == 'TRUSS' else 'semibold', ACC if k == 'TRUSS' else INK, width=X1 - xt)
+        u, v = lab[k]
+        px = X0 + (u * W0 - bb[0]) / (bb[2] - bb[0]) * w; py = 36 + ((1 - v) * H0 - bb[1]) / (bb[3] - bb[1]) * h
+        ty = max(py - 2, prev + 11); prev = ty
+        col = ACC if k == 'TRUSS' else INK
+        B.ax.plot([px, xt - 3], [H - py, H - ty - 1.5], lw=0.25 * CR.PT, color=col, zorder=25)
+        B.ax.add_patch(CR.MCircle((px, H - py), 0.9, fc=col, ec='none', zorder=26))
+        B.text(xt, ty, names[k], 3.0, 'bold' if k == 'TRUSS' else 'semibold', col, width=X1 - xt)
+    h = max(h, prev - 36 + 12)
     y = 34 + h + 2
     y = B.head(X0, y, '1', 'MEMBER SIZES (AFTER THE CRIT 2 COMMENT)', 392)
     y = B.table(X0, y, [('MEMBER', 90, 'left'), ('V3', 70, 'left'), ('V4', 120, 'left'), ('RULE OF THUMB', 112, 'left')],
@@ -260,7 +268,14 @@ def board08():
                  ('EDGE BEAM (RING F)', '600', '300 x 900, CARRIES THE FINS', '—'), ('COLUMNS', 'Ø350', 'Ø400 GF / Ø350 ABOVE, RC', '—'),
                  ('MEDIUM SPAN', '4 GATE TRUSSES', 'ONE 13.7 M PRATT, SHS 250 CHORDS / SHS 150 WEB', 'BRIEF 10-15 M')], size=3.0, lh=5.0) + 3
     y = B.head(X0, y, '2', 'LOAD PATH', 392)
-    B.para(X0, y, 'ROOF → RADIAL RAFTERS → COLUMNS ON RINGS D-F + THE FUNNEL ON RINGS A-C → L1 / L2 BEAMS → COLUMNS → PILE CAPS → PILES. OVER LAMAN TEMU THE TWO COLUMNS ON GRID 11 ARE TAKEN OUT: THE HALL FLOOR HANGS ON THE FACADE TRUSS, WHICH LANDS ON THE GRID 10 + 12 COLUMNS; THE DECK IS BALANCED BY THE RADIAL TRUSSES BACK-SPANNED 11 M TO RING C.', 392, 3.3)
+    y = B.para(X0, y, 'ROOF → RADIAL RAFTERS → COLUMNS ON RINGS D-F + THE FUNNEL ON RINGS A-C → L1 / L2 BEAMS → COLUMNS → PILE CAPS → PILES. OVER LAMAN TEMU THE TWO COLUMNS ON GRID 11 ARE TAKEN OUT: THE HALL FLOOR HANGS ON THE FACADE TRUSS, WHICH LANDS ON THE GRID 10 + 12 COLUMNS; THE DECK IS BALANCED BY THE RADIAL TRUSSES BACK-SPANNED 11 M TO RING C.', 392, 3.1) + 3
+    # the slab + beams at the L1 edge, from the AutoCAD detail (zone 2 of A-501)
+    yz = 3.2 + 0.45
+    yd = place(B, F2R_DXF, (21300, (yz + 0.55) * 1000, 21300 + 248 * 25, (yz + 0.55) * 1000 + 92 * 25), 25, 'slabedge', X0, y)
+    B.dtitle(X0, yd + 1, '3', 'SLAB 150 + BEAMS AT THE L1 EDGE', 'SCALE 1:25', 'FROM DETAIL A-501')
+    B.keynotes(X0 + 256, y + 4, ['SLAB 150 RC (WAS 250): IT ONLY SPANS ≤ 3.5 M BETWEEN THE RADIAL + SECONDARY BEAMS.',
+                                 'RING BEAM 300 x 750 ON RING E; EDGE BEAM 300 x 900 ON RING F CARRIES THE FINS + BALUSTRADE.',
+                                 'RADIAL BEAMS 300 x 600 ON EVERY GRID LINE (HIDDEN LINE, BEYOND).'], 136, size=2.9, gap=1.2)
     return B
 
 def board09():
@@ -302,38 +317,65 @@ def board10():
 
 def board11():
     B = Board('11', 'LAMAN TEMU', 'THE OPEN GROUND UNDER THE CANTILEVER · VIEW TO THE STADIUM + SUNGAI PAHANG')
-    y = B.img(os.path.join(RND, 'laman.png'), X0, 36, 392, 250, z=2) + 3
+    y = B.img(os.path.join(RND, 'laman.png'), X0, 36, 392, 210, z=2) + 3
     w = 194
-    yy = B.img(os.path.join(RND, 'under.png'), X0, y, w, 128, z=2)
-    B.img(os.path.join(RND, 'deck.png'), X0 + w + 4, y, w, 128, z=2)
+    yy = B.img(os.path.join(RND, 'under.png'), X0, y, w, 112, z=2)
+    B.img(os.path.join(RND, 'deck.png'), X0 + w + 4, y, w, 112, z=2)
     B.text(X0, yy + 1.5, 'UNDER THE HALL: THE COURT RUNS OUT TO THE TERRACES', 3.0, 'semibold', GREY)
     B.text(X0 + w + 4, yy + 1.5, 'ANJUNG TEMU DECK: THE STADIUM ACROSS THE ROAD', 3.0, 'semibold', GREY)
     y = yy + 9
-    y = B.head(X0, y, '1', 'HOW IT WORKS', 392)
+    # the plaza in plan + section, 1:200
+    ys = place(B, SEC_DXF, (6000, -1500, 6000 + 212 * 200, -1500 + 118 * 200), 200, 'plazasec', X0, y)
+    B.dtitle(X0, ys + 1, '1', 'SECTION A-A AT LAMAN TEMU', 'SCALE 1:200')
+    pm = M.P(36.0, 146.0)
+    yp = place(B, GF_DXF, mcrop(pm[0] + 1.0, pm[1] + 1.0, 174, 118, 200), 200, 'plazaplan', X0 + 218, y)
+    B.dtitle(X0 + 218, yp + 1, '2', 'LAMAN TEMU PLAN', 'SCALE 1:200')
+    y = max(ys, yp) + 17
+    y = B.head(X0, y, '3', 'HOW IT WORKS', 392)
     B.bullets(X0, y, ['THE SE CORNER IS THE REAL FRONTAGE: THE STADIUM, THE ESPLANADE AND THE RIVER WALK ARE THERE, AND IT IS WHERE THE MATCH-DAY AND EVENING CROWDS ARRIVE.',
                       'THE GF OPENS ON TWO WHOLE BAYS; 6 TERRACES x 450 STEP DOWN 2.7 M FROM +3.300 TO THE JUNCTION. ON MATCH DAYS THEY ARE A GRANDSTAND, AT NIGHT RIVER-VIEW SEATING. OKU: RAMP 1:15 ON THE EAST SIDE.',
-                      'PRECEDENTS: MASP SÃO PAULO (THE LIFTED GALLERY GIVES THE GROUND TO THE CITY), CENTRE POMPIDOU PIAZZA (THE SLOPING SQUARE IS THE FRONT DOOR), OSLO OPERA (ARRIVING IS PART OF THE VIEW).'], 392, 3.3)
+                      'PRECEDENTS: MASP SÃO PAULO (THE LIFTED GALLERY GIVES THE GROUND TO THE CITY), CENTRE POMPIDOU PIAZZA (THE SLOPING SQUARE IS THE FRONT DOOR), OSLO OPERA (ARRIVING IS PART OF THE VIEW).'], 392, 3.1, gap=1.0)
     return B
 
 def board12():
     B = Board('12', 'SITE RESPONSE + ENVIRONMENT', 'SLOPE · TERRAIN · CLIMATE')
-    y = B.img(os.path.join(RND, 'aerial.png'), X0, 36, 392, 220, z=2) + 3
-    w = 194
-    yy = B.img(os.path.join(STUDY, 'f1_levels.png'), X0, y, w, 160, z=2)
-    B.img(os.path.join(STUDY, 'f2_section.png'), X0 + w + 4, y, w, 160, z=2)
-    B.text(X0, yy + 1.5, 'LEVELS: PLATEAU +3.000, BANKS TO THE ROADS', 3.0, 'semibold', GREY)
-    B.text(X0 + w + 4, yy + 1.5, 'V3 SUNK INTO THE PLATEAU vs V4 ON IT', 3.0, 'semibold', GREY)
-    y = yy + 9
-    y = B.head(X0, y, '1', 'PASSIVE DESIGN (MS 1525)', 392)
+    y = B.img(os.path.join(RND, 'aerial.png'), X0, 36, 392, 215, z=2)
+    B.text(X0, y + 1.2, 'FROM ABOVE THE JUNCTION: THE BUILDING ON THE PLATEAU, LAMAN TEMU ON THE BANK', 2.8, 'semibold', GREY)
+    y += 9
+    y = B.head(X0, y, '1', 'CLIMATE SECTION (SECTION A-A, 1:250)', 392)
+    s0, s1, z0, z1, k = -31.0, 67.0, -4.0, 33.0, 4.0
+    ys = place(B, SEC_DXF, (s0 * 1000, z0 * 1000, s0 * 1000 + 392 * 250, z0 * 1000 + (z1 - z0) * k * 250), 250, 'climsec', X0, y)
+    def bp(s, z): return X0 + (s - s0) * k, H - (y + (z1 - z) * k)
+    def arr(pts, col, lw=1.1, label=None, lp=None, ls='-'):
+        xs, ys_ = zip(*[bp(*p) for p in pts])
+        B.ax.plot(xs, ys_, color=col, lw=lw * CR.PT, ls=ls, zorder=30, solid_capstyle='round')
+        B.ax.annotate('', xy=(xs[-1], ys_[-1]), xytext=(xs[-2], ys_[-2]), arrowprops=dict(arrowstyle='-|>', color=col, lw=lw * CR.PT, mutation_scale=9), zorder=31)
+        if label: B.text(*lp, label, 2.7, 'bold', col, width=70)
+    SUN, AIR, RAIN, HOT = '#D08A1E', '#3C7DA6', '#5A8FB0', '#C2452D'
+    for dx in (0, 6, 12):
+        arr([(62 + dx * 0.3, 30), (40 + dx, 17)], SUN, 0.9)
+    B.text(X0 + 292, y + 2, 'LOW EAST + WEST SUN: STOPPED BY THE FINS + THE 1.8 M ROOF OVERHANG', 2.7, 'bold', SUN, width=96)
+    arr([(60, 2.5), (40, 3.6), (22, 4.6), (6, 4.6)], AIR, 1.2)
+    B.text(X0 + 272, y + (z1 - 1.5) * k - 2, 'BREEZE OFF THE RIVER + STADIUM FIELD, UP THE TERRACES, UNDER THE HALL, INTO THE COURT', 2.7, 'bold', AIR, width=110)
+    arr([(2, 6), (1.2, 12), (0.6, 18)], HOT, 1.2); arr([(-14, 9.5), (-15.8, 15), (-16.3, 19)], HOT, 1.0)
+    B.text(X0 + 2, y + 2, 'STACK EFFECT: WARM AIR OUT THROUGH THE OCULUS AND THE CLERESTORIES BETWEEN THE TIERS', 2.7, 'bold', HOT, width=110)
+    for sx in (-12, -7, 7, 12):
+        arr([(sx, 21.5 if abs(sx) > 9 else 19), (sx * 0.15, 14.5)], RAIN, 0.7, ls=(0, (2, 1.5)))
+    arr([(0.3, 14), (0.3, 3.4)], RAIN, 0.9, ls=(0, (2, 1.5)))
+    B.text(X0 + (8 - s0) * k, y + (z1 - 25) * k, 'RAIN: THE FUNNEL SHEDS TO THE OCULUS → THE TITIK POOL', 2.7, 'bold', RAIN, width=70)
+    y = ys + 6
+    y = B.head(X0, y, '2', 'PASSIVE DESIGN (MS 1525) + THE SLOPE', 392)
     B.bullets(X0, y, ['DEEP ROOF OVERHANG (R28.3) + FINS ON RING F SHADE THE FACADE; THE FINS OPEN AT THE GATES SO THE BREEZE AND THE VIEW COME IN.',
                       'THE GAPS + CLERESTORIES BETWEEN THE ROOF TIERS PULL HOT AIR UP AND OUT (STACK EFFECT); RAIN FROM THE FUNNEL FALLS INTO THE POOL AT THE TITIK.',
-                      'THE BUILDING SITS ON THE PLATEAU, CLEAR OF THE ROAD RUN-OFF; THE TERRACES AND THE DRIVE KEEP THE NATURAL FALL TO THE SE AND THE ROADS.'], 392, 3.3)
+                      'THE BUILDING SITS ON THE PLATEAU (+3.000), CLEAR OF THE ROAD RUN-OFF; THE TERRACES AND THE DRIVE FOLLOW THE NATURAL FALL TO THE SE AND THE ROADS, SO THERE IS LITTLE CUT AND FILL.'], 392, 3.1, gap=1.0)
     return B
 
 def board13():
-    B = Board('13', 'PERSPECTIVES', 'FROM THE STADIUM SIDE · FROM ABOVE')
-    y = B.img(os.path.join(RND, 'hero.png'), X0, 36, 392, 262, z=2) + 4
-    B.img(os.path.join(RND, 'aerial.png'), X0, y, 392, 262, z=2, focus=(0.5, 0.35))
+    B = Board('13', 'PERSPECTIVES', 'FROM THE STADIUM SIDE · LAMAN TEMU AT DUSK')
+    y = B.img(os.path.join(RND, 'hero.png'), X0, 36, 392, 258, z=2)
+    B.text(X0, y + 1.2, 'FROM ACROSS JALAN TOK MUDA AWANG NGAH: THE BRONZE TRUSS AND THE DECK FACE THE STADIUM', 2.8, 'semibold', GREY)
+    y = B.img(os.path.join(RND, 'dusk.png'), X0, y + 7, 392, 258, z=2)
+    B.text(X0, y + 1.2, 'LAMAN TEMU AT DUSK: THE TERRACES AS RIVER-VIEW SEATING', 2.8, 'semibold', GREY)
     return B
 
 BOARDS = {f'{i:02d}': globals()[f'board{i:02d}'] for i in range(1, 14)}
