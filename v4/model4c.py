@@ -195,10 +195,11 @@ def soffit(fl): return FFL[fl] - FIN - SLAB          # underside of the slab of 
 def roof_under(x, y): return float(RG.roof_under_at((x, y))) + M.DZ
 L2REG = sec(g(13), g(7) + 360, M.R_ARC0, M.R_IR1)   # the L2 crescent
 L2REG_B = L2REG.buffer(0.3)
+L2REG_W = L2REG.buffer(0.12, join_style=2)                 # walls carried by the L2 slab edge
 def under_l2(x, y): return L2REG_B.contains(Point(x, y)) and M.rad((x, y)) <= M.R_IR1 + 0.35
 def wall_top(fl):
     if fl == 'GF': return lambda x, y: soffit('L1')
-    if fl == 'L1': return lambda x, y: soffit('L2') if under_l2(x, y) else roof_under(x, y)
+    if fl == 'L1': return lambda x, y: soffit('L2') if (L2REG_W.buffer(0.01).contains(Point(x, y)) and M.rad((x, y)) <= M.R_IR1 + 0.2) else roof_under(x, y)
     return roof_under
 
 # ================================================================================ plan geometry rebuilt on the 1.5 deg grid
@@ -330,18 +331,20 @@ def walls(fl):
         u = U([wall2d(k, dd, t) for tt, k, dd in ws if tt == t])
         if u.is_empty: continue
         if t != 'RC': u = Dif(u, cols)
-        parts = [u] if fl != 'L1' else [Int(u, L2REG_B), Dif(u, L2REG_B)]
-        for part in parts:
+        parts = [(u, ftop)] if fl != 'L1' else [(Int(u, L2REG_W), lambda x, y: soffit('L2')), (Dif(u, L2REG_W), roof_under)]
+        for part, ft in parts:
             for q in polys(part):
                 if q.area < 0.005: continue
-                m = extrude_top(q, z0, ftop)
+                m = extrude_top(q, z0, ft)
                 if m is None: continue
-                cut = [door_box(o, z0) for o in ops if o['wt'] == t and q.buffer(0.05).contains(Point(o['p']))]
+                qb = q.buffer(0.05)
+                cut = [door_box(o, z0) for o in ops if qb.contains(Point(o['p']))]
                 if cut: m = boolean('difference', [m] + cut)
                 put(fl, layer, mat, m)
     # glazing walls
     gl = [(k, dd) for tt, k, dd in ws if tt == 'GL']
-    for k, dd in gl: glazing_run(fl, wall_line(k, dd), [o for o in ops if o['wt'] == 'GL'], z0, ftop)
+    gl_lines = [LineString(wall_line(k, dd)) for k, dd in gl]
+    for k, dd in gl: glazing_run(fl, wall_line(k, dd), ops, z0, ftop)
     # railings from the room edges (balconies, terraces, reading terraces)
     for k, dd in [(k, dd) for tt, k, dd in ws if tt == 'RAIL']:
         pts = wall_line(k, dd)
@@ -350,7 +353,9 @@ def walls(fl):
     # door leaves (components)
     for o in ops:
         if o['kind'] == 'OP': continue
-        comp = door_component(o['kind'], o['w'], o['wt'])
+        on_gl = any(ln.distance(Point(o['p'])) < 0.06 for ln in gl_lines)
+        actual = 'GL' if on_gl else ('RC' if o['room'] == 'core' else 'SOLID')
+        comp = door_component(o['kind'], o['w'], actual)
         rot = math.degrees(math.atan2(o['t'][1], o['t'][0]))
         nloc = np.array([-o['t'][1], o['t'][0]])
         if np.dot(nloc, o['n']) < 0: rot += 180          # local +y = into the room (swing side)
@@ -407,7 +412,7 @@ def glazing_run(fl, pts, ops, z0, ftop):
 
 DOORS = {}
 def door_component(kind, w, wall):
-    name = f'DOOR {kind} {int(round(w * 1000))}' + (' GL' if wall == 'GL' and kind in ('D', 'DD') else '')
+    name = f'DOOR {kind} {int(round(w * 1000))}' + {'GL': ' GLASS', 'RC': ' LIFT' if kind == 'SL' else '', 'SOLID': ''}[wall]
     if name in DOORS: return name
     H = HEAD[kind]; parts = []; fr = 'Mullion'
     hw = w / 2
@@ -421,12 +426,11 @@ def door_component(kind, w, wall):
             parts.append((bx(-hw + 0.055, -0.022, 0.01, -0.003, 0.022, H - 0.055), leaf_mat))
             parts.append((bx(0.003, -0.022, 0.01, hw - 0.055, 0.022, H - 0.055), leaf_mat))
             parts += [(bx(-0.12, 0.022, 0.95, -0.10, 0.06, 1.25), 'Stainless'), (bx(0.10, 0.022, 0.95, 0.12, 0.06, 1.25), 'Stainless')]
-        if wall == 'GL':
-            parts = [(m, 'Mullion' if k_ == 'Timber' else k_) if False else (m, k_) for m, k_ in parts]
     elif kind in ('SL', 'SF'):
         # sliding glass leaf on the room side + track; SF = shopfront (1000 sliding leaf + fixed pane = the glazed wall)
         parts.append((bx(-hw, 0.03, H - 0.10, hw + (w if kind == 'SL' else 0.0) * 0.0 + 0.05, 0.11, H), fr))
-        parts.append((bx(-hw + 0.02, 0.05, 0.01, hw - 0.02, 0.07, H - 0.10), 'Glass'))
+        parts.append((bx(-hw + 0.02, 0.05, 0.01, hw - 0.02, 0.07, H - 0.10), 'Glass' if wall == 'GL' else 'Timber'))
+        if wall != 'GL': parts.append((bx(hw - 0.16, 0.07, 0.95, hw - 0.13, 0.10, 1.25), 'Stainless'))
         for xx in (-hw + 0.02, hw - 0.06):
             parts.append((bx(xx, 0.045, 0.01, xx + 0.04, 0.075, H - 0.10), fr))
         parts.append((bx(-hw + 0.02, 0.045, 0.0, hw - 0.02, 0.075, 0.08), fr))
