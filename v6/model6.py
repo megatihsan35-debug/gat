@@ -877,9 +877,12 @@ def hard_z(x, y):
 def site_z(x, y):
     return ZFUN(x, y) if ZFUN else ST.ground_z(x, y)
 ZFUN = None
+USER_SITE = None        # polygon: build only the works inside it (the user's own site_c.dae supplies the rest - merge6.py)
+EXTRA_SITE = []         # (layer, material, mesh) added by merge6 (cut faces against the user's terrain)
 def site():
     import triangle as TR
     zs = site_zones()
+    DOM = shapely.set_precision(USER_SITE, 0.01) if USER_SITE is not None else globals()['DOM']
     terr = U([zs['fan'], zs['sel'], zs['tim']])
     hole = U([disc(M.R_EDGE), terr])
     road = Dif(U(polys(Int(ST.ROADS.buffer(0), DOM))), M.SITE.buffer(-0.3))
@@ -887,10 +890,10 @@ def site():
     zones = []; taken = hole
     for nm, gm, mat in (('apron', APRON_POLY, 'Paving'), ('oku', oku, 'OKU-Blue'), ('bays', bays, 'Paving-Dark'), ('drive', HARD, 'Asphalt'),
                         ('paths', PATHS, 'Paving'), ('road', road, 'Asphalt'), ('grass', DOM, 'Grass')):
-        z_ = Dif(Int(gm, DOM), taken); taken = U([taken, z_]); zones.append((nm, z_, mat))
+        z_ = Dif(U(polys(Int(gm, DOM))), taken); z_ = U(polys(z_)); taken = U([taken, z_]); zones.append((nm, z_, mat))
     zones = [(nm, shapely.set_precision(gm, 0.01), mat) for nm, gm, mat in zones]
     hole = shapely.set_precision(hole, 0.01)
-    rings_ = [LineString(DOM.exterior.coords)]
+    rings_ = [LineString(r_.coords) for q_ in polys(DOM) for r_ in [q_.exterior, *q_.interiors]]
     for nm, gm, mat in zones + [('hole', Int(hole, DOM), None)]:
         for q in polys(gm):
             rings_.append(LineString(q.exterior.coords)); rings_ += [LineString(h.coords) for h in q.interiors]
@@ -972,13 +975,14 @@ def site():
         for a_, b_ in zip(cs[:-1], cs[1:]):
             put('SITE', 'C-PRKG', 'Road-Marking', prism_path([a_, b_], 0.10, lambda x, y: zfun(x, y) - 0.02, lambda x, y: zfun(x, y) + 0.006))
     # context buildings (the user's blocks), standing on the ground
-    for b in ST.BLDGS:
+    for b in ([] if USER_SITE is not None else ST.BLDGS):
         q = Int(b['poly'], DOM)
         if q.is_empty or q.area < 2: continue
         zb = min(ST.ground_z(*c) for q_ in polys(q) for c in q_.exterior.coords) - 0.2
         put('SITE', 'C-BLDG', 'Context-White', extrude(q, zb, zb + 0.2 + b['h']))
     # trees, cars, people
-    for p, nm in PL.tree_spots(DOM):
+    for lay_, mat_, m_ in EXTRA_SITE: put('SITE', lay_, mat_, m_)
+    for p, nm in ([] if USER_SITE is not None else PL.tree_spots(DOM)):
         place('SITE', 'L-PLNT', 'tree_rain' if nm == 'L-TREE-L' else 'tree_rain2', p, zfun(*p), float(np.random.default_rng(int(abs(p[0] * 7 + p[1] * 13))).uniform(0, 360)))
     for i, (kind, pg) in enumerate(M.PARK[1:4]):
         c = pg.centroid; b = M.brg((c.x, c.y))
@@ -1073,18 +1077,18 @@ def tt_norm(e)
   nm = e.name.to_s.empty? ? e.definition.name.to_s : e.name.to_s
   nm.sub(/#\d+\z/, '').gsub('_', ' ').sub(/\An\d+ /, '').upcase
 end
-def tt_walk(model, ents, depth)
+def tt_walk(model, ents, depth, inlevel = false)
   ents.each do |e|
     next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
     nm = tt_norm(e)
-    if depth <= 2 && nm =~ /\A(SITE|LEVEL (GF|L1|ROOF))\z/
-      e.layer = tt_tag(model, $1)
-      tt_walk(model, e.definition.entities, 3)
-    elsif depth == 3
+    if inlevel
       flat = nm.gsub(/[ -]/, '')
       code = TT_CODES.find { |c| flat.include?(c.delete('-')) }
       e.layer = tt_tag(model, code) if code
-    elsif depth < 2
+    elsif nm =~ /\A(SITE|LEVEL (GF|L1|ROOF))\z/
+      e.layer = tt_tag(model, $1)
+      tt_walk(model, e.definition.entities, depth + 1, true)
+    elsif depth < 6 && !(nm =~ /\ACOMPONENT/)
       tt_walk(model, e.definition.entities, depth + 1)
     end
   end
