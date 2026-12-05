@@ -153,3 +153,11 @@ def cut(view, meshes):
         else:
             out.append((None, tag, linemerge(merged)))
     return out
+
+def slice_keep(m, origin, normal):
+    """the part of mesh m on the +normal side of the plane (open cut, no cap)"""
+    try:
+        r = trimesh.intersections.slice_mesh_plane(m, plane_normal=normal, plane_origin=origin, cap=False)
+        return r if r is not None and len(r.faces) else None
+    except Exception:
+        return None
