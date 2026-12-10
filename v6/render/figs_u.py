@@ -34,7 +34,8 @@ def G(d):
     return (1 - d, 1 - d, 1 - d)
 
 
-def two_pass(draw, xlim, ylim, width_in, dpi=300, cell=5):
+def two_pass(draw, xlim, ylim, width_in, dpi=300, cell=5, pasted=()):
+    """pasted = [(RGBA image already screened, (x0, x1, y0, y1) data extent)]: laid between the tone and the ink"""
     w = width_in; h = w * (ylim[1] - ylim[0]) / (xlim[1] - xlim[0]); ims = []
     for mode in ('fill', 'line'):
         fig = plt.figure(figsize=(w, h)); ax = fig.add_axes([0, 0, 1, 1])
@@ -42,7 +43,15 @@ def two_pass(draw, xlim, ylim, width_in, dpi=300, cell=5):
         draw(ax, mode)
         b = io.BytesIO(); fig.savefig(b, dpi=dpi, facecolor='white' if mode == 'fill' else 'none', transparent=mode == 'line')
         plt.close(fig); b.seek(0); ims.append(Image.open(b).convert('RGBA' if mode == 'line' else 'RGB'))
-    return style.halftone(ims[0], ims[1], cell, sky_white=False, veg_lift=0, norm=False)
+    res = style.halftone(ims[0], None, cell, sky_white=False, veg_lift=0, norm=False).convert('RGBA')
+    W, H = res.size
+    for im, (a, b, c, d) in pasted:
+        u0 = (a - xlim[0]) / (xlim[1] - xlim[0]) * W; u1 = (b - xlim[0]) / (xlim[1] - xlim[0]) * W
+        v0 = (ylim[1] - d) / (ylim[1] - ylim[0]) * H; v1 = (ylim[1] - c) / (ylim[1] - ylim[0]) * H
+        im = im.convert('RGBA').resize((max(1, round(u1 - u0)), max(1, round(v1 - v0))), Image.LANCZOS)
+        res.alpha_composite(im, (round(u0), round(v0)))
+    res.alpha_composite(ims[1].resize(res.size))
+    return res.convert('RGB')
 
 
 def sun_dir(month, day, hour_local):
@@ -282,24 +291,32 @@ def site_section(sec_img=None, width_in=10.0, z_c=13.0, scale=96.0, aspect=0.5):
     s6 = site_mod(); xs, ys, Z = s6.dem()
     i = int(round((C[1] - s6.Y0) / s6.D)); prof = Z[i]
     x0, x1 = -80.0, 168.0; m = (xs >= x0) & (xs <= x1)
-    zlo, zhi = -4.0, 30.0; VE = 1.0
+    zlo, zhi = -1.0, 30.0; VE = 1.0
+
+    xa, xb = C[0] - scale / 2, C[0] + scale / 2                     # the section render covers xa..xb
+    out_ = m & ((xs < xa + 0.5) | (xs > xb - 0.5))
 
     def draw(ax, mode):
         if mode == 'fill':
-            ax.fill_between(xs[m], zlo, prof[m], color=G(0.62), lw=0)
-            if sec_img is not None:
-                im = np.asarray(sec_img.convert('L'), float) / 255.0
-                ax.imshow(im, cmap='gray', vmin=0, vmax=1, extent=(C[0] - scale / 2, C[0] + scale / 2, z_c - scale * aspect / 2, z_c + scale * aspect / 2), zorder=3)
+            for sel in (m & (xs <= xa + 0.5), m & (xs >= xb - 0.5)):
+                ax.fill_between(xs[sel], zlo, prof[sel], color=G(0.62), lw=0)
             return
-        ax.plot(xs[m], prof[m], color=INK, lw=1.0)
+        for sel in (m & (xs <= xa + 0.5), m & (xs >= xb - 0.5)):
+            ax.plot(xs[sel], prof[sel], color=INK, lw=1.0)
         for z in range(0, 30, 2):
-            ax.plot([x0, x0 + 3], [z, z], color=INK, lw=0.4); ax.text(x0 + 4, z, f'+{z}', fontsize=4.6, va='center')
-        for x, lab in ((-30, 'WEST LANE'), (C[0], ''), (100, 'JALAN IBRAHIM'), (150, 'TO SUNGAI PAHANG')):
-            if lab: ax.text(x, float(np.interp(x, xs, prof)) + 1.2, lab, fontsize=5.4, fontweight='bold', ha='center')
+            ax.plot([x0, x0 + 3], [z, z], color=INK, lw=0.4)
+            ax.text(x0 + 4, z, f'+{z}', fontsize=4.6, va='center', bbox=dict(fc='white', ec='none', pad=0.5))
+        for x, lab in ((-40, 'WEST LANE'), (112, 'JALAN IBRAHIM'), (150, 'TO SUNGAI PAHANG')):
+            ax.text(x, float(np.interp(x, xs, prof)) + 1.5, lab, fontsize=5.4, fontweight='bold', ha='center')
         for z, lab in ((6.4, 'GF +6.400'), (12.0, 'L1 +12.000'), (26.4, 'FUNNEL RIM +26.400')):
-            ax.plot([C[0] + scale / 2 - 6, C[0] + scale / 2 + 6], [z, z], color=INK, lw=0.6)
-            ax.text(C[0] + scale / 2 + 7, z, lab, fontsize=5, va='center')
-    return two_pass(draw, (x0, x1), (zlo, zhi), width_in)
+            ax.plot([xb - 4, xb + 6], [z, z], color=INK, lw=0.6)
+            ax.text(xb + 7, z, lab, fontsize=5, va='center', bbox=dict(fc='white', ec='none', pad=0.5))
+    ext = (xa, xb, z_c - scale * aspect / 2, z_c + scale * aspect / 2)
+    if sec_img is not None:      # keep only the part of the render inside the figure's z range
+        H = sec_img.height; top = ext[3]; bot = ext[2]
+        r0 = int(max(0, (top - zhi) / (top - bot) * H)); r1 = int(min(H, (top - zlo) / (top - bot) * H))
+        sec_img = sec_img.crop((0, r0, sec_img.width, r1)); ext = (xa, xb, top - r1 / H * (top - bot), top - r0 / H * (top - bot))
+    return two_pass(draw, (x0, x1), (zlo, zhi), width_in, pasted=[(sec_img, ext)] if sec_img is not None else ())
 
 
 if __name__ == '__main__':

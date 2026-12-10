@@ -219,12 +219,24 @@ def board_site(out):
         B.t(x, y, a, 6.2, True); B.t(x + 105, y, b, 6.2); y += 17
     # -- site section across the whole sheet
     try:
-        sec = Image.open(os.path.join(RD, 'tt6_section.png')); bg = Image.new('RGBA', sec.size, 'white'); bg.alpha_composite(sec.convert('RGBA'))
-        f = FG.site_section(bg.convert('RGB'), width_in=14.0)
+        sec = ht('section', 4)                       # screened render; its white = paper -> transparent
+        a = np.asarray(sec.convert('RGB')).copy(); alpha = np.where(a.min(axis=2) > 250, 0, 255).astype(np.uint8)
+        sec = Image.fromarray(np.dstack([a, alpha]), 'RGBA')
+        f = FG.site_section(sec, width_in=14.0)
     except FileNotFoundError:
         f = FG.site_section(None, width_in=14.0)
-    B.image(f, (70, 1030, 2270, 2270 * f.height / f.width), fit='contain')
-    B.label(70, 1030 + 2270 * f.height / f.width + 8, 'SITE SECTION W-E THROUGH THE CENTRE', 'WEST LANE · PLATEAU · JALAN IBRAHIM · TOWARDS SUNGAI PAHANG · TERRAIN FROM THE SITE_C CONTOURS · 1:1 VERTICAL', 700)
+    fh = 2270 * f.height / f.width; fy = 1035
+    B.image(f, (70, fy, 2270, fh), fit='contain')
+    B.label(70, fy + fh + 8, 'SITE SECTION W-E THROUGH THE CENTRE', 'WEST LANE · PLATEAU · JALAN IBRAHIM · TOWARDS SUNGAI PAHANG · TERRAIN FROM THE SITE_C CONTOURS · 1:1 VERTICAL', 700)
+    # -- what the site asks for -> what the design does
+    y0 = fy + fh + 56; cw = (2270 - 3 * 40) / 4
+    for i, (t, s_) in enumerate([
+            ('PLATEAU', 'THE BUILDING SITS ON THE EXISTING PLATEAU (+6.4) SO THE CUT IS SMALL; LAMAN TEMU STEPS TAKE UP THE 6 M TO THE MAIN ROAD AND BECOME SEATING.'),
+            ('SUN + RAIN', 'THE SUN IS HIGH ALL YEAR: A DEEP ROOF, NOT WALLS, DOES THE SHADING. HEAVY TROPICAL RAIN IS COLLECTED, NOT HIDDEN: IT FALLS THROUGH THE OCULUS INTO THE COURT POOL.'),
+            ('ACCESS', 'FOUR GATES ANSWER FOUR APPROACHES: SELATAN TO THE MAIN ROAD, TIMUR TO THE ESPLANADE, TENGAH TO THE DROP-OFF, UTARA TO THE SERVICE LANE AND THE HILL.'),
+            ('QUIET + VIEW', 'THE STEPPED PLAZA AND THE RING STAND BETWEEN THE TRAFFIC AND THE COURT, SO THE COURT IN THE MIDDLE IS THE QUIETEST PLACE ON THE SITE; THE TIMUR SIDE OPENS TO THE RIVER.')]):
+        x = 70 + i * (cw + 40); step_no(B, x, y0 - 4, i + 1, 12); B.t(x + 32, y0, t, 9, True)
+        B.para(x + 32, y0 + 22, s_, 7.4, cw - 34, lh=1.4)
     B.save(out, 'TT6_A-902_SITE_ANALYSIS')
 
 
