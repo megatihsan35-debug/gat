@@ -111,10 +111,11 @@ def post(frames, out_mp4, fps=12):
         im = Image.open(p).convert('RGB'); W, H = im.size
         g = np.asarray(im.convert('L').filter(ImageFilter.GaussianBlur(0.6)), float)
         gx = np.abs(np.diff(g, axis=1, prepend=g[:, :1])); gy = np.abs(np.diff(g, axis=0, prepend=g[:1]))
-        edge = ((gx + gy) > 28).astype(np.uint8) * 255                  # ink where the shading jumps
+        a = np.asarray(im, float); veg = (a[..., 1] > a[..., 0] + 8) & (a[..., 1] > a[..., 2] + 8)
+        edge = (((gx + gy) > 40) & ~veg).astype(np.uint8) * 255         # ink where the shading jumps, not in the leaves
         ln = Image.new('RGBA', im.size, (0, 0, 0, 0)); ln.putalpha(Image.fromarray(edge).filter(ImageFilter.MaxFilter(1)))
         ln = Image.merge('RGBA', (Image.new('L', im.size, 20),) * 3 + (ln.split()[3],))
-        fr = style.halftone(im, ln, max(3, W // 320), sky_white=False, veg_lift=0.25)
+        fr = style.halftone(im, ln, max(3, W // 320), sky_white=True, veg_lift=0.35)
         # title card: the shot title fades in for the first 2.5 s of each shot
         s0, t, sub = max((s for s in starts if s[0] <= i), key=lambda s: s[0]); dt = (i - s0) / fps
         if dt < 3.0:
