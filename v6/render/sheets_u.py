@@ -11,7 +11,7 @@ render_dir = render_u.py output (tt6_<view>.png + tt6_<view>_lines.png); climate
 """
 import os, sys, math, io
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import style, figs_u as FG
 import boards_u as BU
@@ -34,7 +34,7 @@ def ht(v, cell=5, lines=True, crop=None):
     if not os.path.exists(p) or os.path.getmtime(p) < os.path.getmtime(os.path.join(RD, f'tt6_{v}.png')):
         c = Image.open(os.path.join(RD, f'tt6_{v}.png')); lp = os.path.join(RD, f'tt6_{v}_lines.png')
         l = Image.open(lp) if lines and os.path.exists(lp) else None
-        style.halftone(c, l, cell).save(p)
+        style.halftone(c, l, cell, despeckle=2500 if v in ('hero', 'south', 'west', 'aerial') else 0).save(p)
     im = Image.open(p)
     return im.crop(crop) if crop else im
 
@@ -109,6 +109,18 @@ def board_concept(out):
         x = X0 + i * (w + 20)
         try: im = ht(f'step{i + 1}', 4, crop=None)
         except FileNotFoundError: im = Image.new('RGB', (800, 600), 'white')
+        if i == 0 and im.width > 800:      # TITIK: the centre, the ring to come and the kiblat axis on the bare plateau
+            im = im.copy(); d = ImageDraw.Draw(im); Wp, Hp = im.size; cam = ((150, -150, 140), (0, 0, 12), 84)
+            pt = lambda r, b, z=6.4: ortho_px((r * math.sin(math.radians(b)), r * math.cos(math.radians(b)), z), *cam, Wp, Hp)
+            lw = max(2, Wp // 400)
+            for R_, dash in ((24.0, True), (9.0, False)):
+                ps = [pt(R_, b) for b in range(0, 361, 3)]
+                for j in range(len(ps) - 1):
+                    if not dash or j % 2 == 0: d.line([ps[j], ps[j + 1]], fill=(20, 20, 20), width=lw)
+            q0, q1 = pt(0, 0), pt(40, 292.3); d.line([pt(40, 112.3), q1], fill=TEAL_RGB, width=lw * 2)
+            cx, cy = q0; rr = Wp / 90; d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=(20, 20, 20))
+            from boards_u import F as _F
+            d.text((q1[0] + 8, q1[1] - 30), 'KIBLAT 292.3°', font=ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', Wp // 45), fill=TEAL_RGB)
         B.image(im, (x, 82, w, w * 0.75), fit='cover')
         step_no(B, x, 82 + w * 0.75 + 10, i + 1, 13); B.t(x + 34, 82 + w * 0.75 + 14, t, 9, True)
         B.para(x + 34, 82 + w * 0.75 + 32, s, 6.2, w - 36, lh=1.35)
@@ -162,7 +174,7 @@ def board_perspectives(out):
     B = Board('PERSPECTIVES', 'A-901')
     B.image(ht('hero'), (70, 40, 1500, 938)); B.label(70, 986, 'LAMAN TEMU · THE STEPS UP TO THE HALL', 'MORNING, LOOKING NORTH-WEST FROM THE PLAZA ON JALAN TOK MUDA AWANG NGAH', 620)
     B.image(ht('aerial'), (1600, 40, 740, 463)); B.label(1600, 511, 'AERIAL FROM THE SOUTH-EAST', 'THE WAVE ROOF ON THE PLATEAU AMONG THE RAIN TREES', 520)
-    B.image(ht('dusk'), (1600, 576, 740, 402)); B.label(1600, 986, 'DUSK FROM THE SOUTH-WEST', 'THE RING LIT FROM INSIDE: A LANTERN FOR THE ESPLANADE', 520)
+    B.image(ht('south'), (1600, 576, 740, 402)); B.label(1600, 986, 'SELATAN GATE FROM THE MAIN ROAD', 'THE STAIR AND THE HALL FACADE OVER THE PLINTH', 520)
     for i, (v, t, s) in enumerate([('court', 'THE COURT · RAIN VORTEX', 'GF, LOOKING UP TO THE OCULUS'),
                                    ('bridge', 'L1 RING BRIDGE', 'ACROSS THE COURT VOID TO THE VORTEX'),
                                    ('west', 'TENGAH GATE · WEST LANE', 'AFTERNOON, DROP-OFF AND PARKING')]):
@@ -236,7 +248,7 @@ def board_site(out):
             ('ACCESS', 'FOUR GATES ANSWER FOUR APPROACHES: SELATAN TO THE MAIN ROAD, TIMUR TO THE ESPLANADE, TENGAH TO THE DROP-OFF, UTARA TO THE SERVICE LANE AND THE HILL.'),
             ('QUIET + VIEW', 'THE STEPPED PLAZA AND THE RING STAND BETWEEN THE TRAFFIC AND THE COURT, SO THE COURT IN THE MIDDLE IS THE QUIETEST PLACE ON THE SITE; THE TIMUR SIDE OPENS TO THE RIVER.')]):
         x = 70 + i * (cw + 40); step_no(B, x, y0 - 4, i + 1, 12); B.t(x + 32, y0, t, 9, True)
-        B.para(x + 32, y0 + 22, s_, 7.4, cw - 34, lh=1.4)
+        B.para(x + 32, y0 + 22, s_, 8.6, cw - 34, lh=1.42)
     B.save(out, 'TT6_A-902_SITE_ANALYSIS')
 
 

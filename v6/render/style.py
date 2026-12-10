@@ -21,7 +21,7 @@ def screen(h, w, cell, angle=45.0):
     return np.sqrt(du * du + dv * dv) / 0.7071          # 0 centre .. 1 cell corner
 
 
-def halftone(color, lines=None, cell=7, sky_white=True, keep=None, gamma=0.9, veg_lift=0.35, norm=True):
+def halftone(color, lines=None, cell=7, sky_white=True, keep=None, gamma=0.9, veg_lift=0.35, norm=True, despeckle=0):
     if color.mode == 'RGBA':                           # transparent film = paper
         bg = Image.new('RGBA', color.size, (255, 255, 255, 255)); bg.alpha_composite(color); color = bg
     im = np.asarray(color.convert('RGB'), np.float32) / 255.0
@@ -56,6 +56,12 @@ def halftone(color, lines=None, cell=7, sky_white=True, keep=None, gamma=0.9, ve
     if keep is not None:                               # keep some colour (e.g. the lit windows at dusk)
         out = np.where(keep[..., None], im * 255, out)
     res = Image.fromarray(out.clip(0, 255).astype(np.uint8))
+    if despeckle:                                      # stray leaf cards floating in the sky: small islands on paper
+        from scipy.ndimage import label, binary_dilation
+        ink = (np.asarray(res).min(axis=2) < 250)
+        lab, n = label(binary_dilation(ink, iterations=2))
+        sizes = np.bincount(lab.ravel()); small = sizes < despeckle * (w * h) / 4e6
+        small[0] = False; res = np.asarray(res).copy(); res[small[lab] & ink] = 255; res = Image.fromarray(res)
     if lines is not None:
         ln = lines.convert('RGBA')
         if ln.size != res.size: ln = ln.resize(res.size, Image.LANCZOS)
