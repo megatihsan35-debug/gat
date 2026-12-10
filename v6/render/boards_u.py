@@ -21,6 +21,7 @@ INK = (20, 20, 20); TEAL = (94, 158, 160); TEAL_L = (184, 216, 216); GREY = (110
 FD = '/usr/share/fonts/truetype/liberation/'
 TEAL_HEX = '#5E9EA0'; TEAL_L_HEX = '#B8D8D8'
 CMAP_SUN = LinearSegmentedColormap.from_list('sun', ['#24464F', '#3F7A80', '#5E9EA0', '#A9D3D3', '#F2E6B8', '#F2C14E'])
+JUN_COL, QIB_COL, DEC_COL = '#C9822B', '#8B2E2E', '#24464F'     # sun path date / kiblat colours (sheets_u.py sets teal)
 CMAP_SVF = LinearSegmentedColormap.from_list('svf', ['#EEF3F3', '#A9D3D3', '#5E9EA0', '#24464F'])
 
 _F = {}
@@ -128,7 +129,7 @@ def sun_path_fig(Z, sun_dir):
     ax.contourf((Z['roof_x'] - Z['roof_x'].mean()) / 32 * 0.28, (Z['roof_y'] - Z['roof_y'].mean()) / 32 * 0.28, m.astype(float),
                 levels=[0.5, 1.5], colors=[TEAL_L_HEX])
     # date arcs
-    for (mo, dy), lab, col in [((6, 21), '21 JUN', '#C9822B'), ((3, 21), '21 MAR / 23 SEP', TEAL_HEX), ((12, 21), '21 DEC', '#24464F'),
+    for (mo, dy), lab, col in [((6, 21), '21 JUN', JUN_COL), ((3, 21), '21 MAR / 23 SEP', TEAL_HEX), ((12, 21), '21 DEC', DEC_COL),
                                ((4, 21), '', '#9aa'), ((5, 21), '', '#9aa'), ((2, 21), '', '#9aa'), ((1, 21), '', '#9aa')]:
         hs = np.arange(6.0, 20.0, 0.1); pts = [sun_dir(mo, dy, h) for h in hs]; pts = [(a, e) for a, e in pts if e > -1]
         x, y = xy(*zip(*pts)); ax.plot(x, y, lw=1.3 if lab else 0.4, color=col)
@@ -142,8 +143,8 @@ def sun_path_fig(Z, sun_dir):
             ax.plot([q[0] for q in p], [q[1] for q in p], lw=0.35, color='#678', ls='--')
             ax.text(p[-1][0], p[-1][1] - 0.05, f'{h:02d}:00', fontsize=4.5, ha='center', color='#456')
     # qibla
-    x, y = xy(292.3, 0); ax.annotate('', xy=(x * 0.98, y * 0.98), xytext=(0, 0), arrowprops=dict(arrowstyle='-|>', lw=0.9, color='#8B2E2E'))
-    ax.text(x * 0.8, y * 0.8 + 0.06, 'KIBLAT 292.3°', fontsize=5.5, color='#8B2E2E', ha='center', rotation=-22)
+    x, y = xy(292.3, 0); ax.annotate('', xy=(x * 0.98, y * 0.98), xytext=(0, 0), arrowprops=dict(arrowstyle='-|>', lw=0.9, color=QIB_COL))
+    ax.text(x * 0.8, y * 0.8 + 0.06, 'KIBLAT 292.3°', fontsize=5.5, color=QIB_COL, ha='center', rotation=-22)
     # monsoons
     for az, lab in [(45, 'NE MONSOON\nNOV - MAR'), (225, 'SW MONSOON\nMAY - SEP')]:
         x, y = xy(az, 0); ax.annotate('', xy=(x * 0.62, y * 0.62), xytext=(x * 1.22, y * 1.22),

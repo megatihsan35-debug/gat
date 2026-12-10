@@ -147,41 +147,119 @@ def ground_bvh():
 KEEP_CLEAR = []                                         # camera eyes: no tree right in front of the lens
 
 
+def leaf_mat():
+    """foliage: two greens mixed per tree instance (Object Info random) + a little translucency"""
+    m = bpy.data.materials.get('R_leaf') or bpy.data.materials.new('R_leaf'); m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); b = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    oi = nt.nodes.new('ShaderNodeObjectInfo'); ramp = nt.nodes.new('ShaderNodeValToRGB')
+    ramp.color_ramp.elements[0].color = (*lin(hex2('#3E6B2C')), 1); ramp.color_ramp.elements[1].color = (*lin(hex2('#7A9A45')), 1)
+    nt.links.new(oi.outputs['Random'], ramp.inputs[0]); nt.links.new(ramp.outputs[0], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = 0.7; b.inputs['Subsurface Weight'].default_value = 0.0
+    b.inputs['Transmission Weight'].default_value = 0.15
+    nt.links.new(b.outputs[0], out.inputs[0]); return m
+
+
+def rain_tree_mesh(k, rng):
+    """a rain tree (Samanea saman) of unit height: buttressed trunk, 4-6 limbs, umbrella canopy of ~2200 leaf cards"""
+    import bmesh
+    bm = bmesh.new(); bark = 0; leaf = 1
+
+    def limb(p0, p1, r0, r1, seg=7):
+        d = (p1 - p0); L = d.length; q = d.normalized().to_track_quat('Z', 'Y')
+        ring0, ring1 = [], []
+        for i in range(seg):
+            a = 2 * math.pi * i / seg; c, s_ = math.cos(a), math.sin(a)
+            ring0.append(bm.verts.new(p0 + q @ mathutils.Vector((r0 * c, r0 * s_, 0))))
+            ring1.append(bm.verts.new(p0 + q @ mathutils.Vector((r1 * c, r1 * s_, L))))
+        for i in range(seg):
+            f = bm.faces.new((ring0[i], ring0[(i + 1) % seg], ring1[(i + 1) % seg], ring1[i])); f.material_index = bark
+    top = mathutils.Vector((0, 0, 0.36))
+    limb(mathutils.Vector((0, 0, 0)), top, 0.055, 0.04)
+    ends = []
+    for j in range(rng.randint(4, 6)):
+        a = 2 * math.pi * j / 5 + rng.uniform(-0.4, 0.4)
+        e = mathutils.Vector((0.42 * math.cos(a), 0.42 * math.sin(a), rng.uniform(0.62, 0.74)))
+        limb(top, e, 0.035, 0.012); ends.append(e)
+    clumps = []                                  # canopy: ~70 leaf clumps on a flattened umbrella shell
+    for _ in range(70):
+        a = rng.uniform(0, 2 * math.pi); r = 0.92 * math.sqrt(rng.random()) ** 0.7
+        clumps.append(mathutils.Vector((r * math.cos(a), r * math.sin(a), 0.82 - 0.30 * r * r + rng.gauss(0, 0.03))))
+    for c0 in clumps[:12]:                       # twigs from the limbs to some clumps
+        limb(ends[rng.randrange(len(ends))], c0, 0.012, 0.005, seg=5)
+    for _ in range(16000):
+        c0 = clumps[rng.randrange(len(clumps))]; cr = 0.085
+        c = c0 + mathutils.Vector((rng.gauss(0, cr), rng.gauss(0, cr), rng.gauss(0, cr * 0.55)))
+        n = mathutils.Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1) + 1.0)).normalized()
+        q = n.to_track_quat('Z', 'Y'); sz = rng.uniform(0.009, 0.016)
+        vs = [bm.verts.new(c + q @ mathutils.Vector(v)) for v in ((-sz, -sz * .5, 0), (sz, -sz * .5, 0), (sz * .7, sz * .5, 0), (-sz * .7, sz * .5, 0))]
+        f = bm.faces.new(vs); f.material_index = leaf
+    me = bpy.data.meshes.new(f'raintree{k}'); bm.to_mesh(me); bm.free()
+    me.materials.append(make_mat('R_bark', hex2('#5E4C3C'), .95, 0, 'solid')); me.materials.append(leaf_mat())
+    return me
+
+
 def add_trees(bvh, seed=3):
-    """low-poly rain trees: trunk + 3-5 lumpy crowns; one mesh per kind, linked duplicates"""
-    random.seed(seed)
+    """rain trees from the user's site model (site_c.json), linked duplicates of 4 prototypes"""
+    random.seed(seed); rng = random.Random(seed)
     trees = json.load(open(os.path.join(HERE, '..', 'site_c.json')))['trees']
-    leaf = make_mat('R_leaves', hex2('#4F7F35'), .8, 0, 'solid'); leaf2 = make_mat('R_leaves2', hex2('#6A8F3C'), .8, 0, 'solid')
-    bark = make_mat('R_bark', hex2('#5E4C3C'), .95, 0, 'solid')
     col = bpy.data.collections.new('TREES'); bpy.context.scene.collection.children.link(col)
-    protos = []
-    for k in range(4):
-        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.18, depth=1.0, location=(0, 0, 0.5))
-        trunk = bpy.context.object; trunk.data.materials.append(bark)
-        parts = [trunk]
-        for j in range(random.randint(3, 5)):
-            a = random.uniform(0, 2 * math.pi); rr = random.uniform(0.15, 0.45)
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=random.uniform(0.45, 0.65),
-                                                  location=(rr * math.cos(a), rr * math.sin(a), random.uniform(0.85, 1.1)))
-            s = bpy.context.object; s.scale.z = 0.62
-            for v in s.data.vertices: v.co *= random.uniform(0.88, 1.12)
-            s.data.materials.append(leaf if (j + k) % 2 else leaf2); parts.append(s)
-        with bpy.context.temp_override(active_object=parts[0], selected_editable_objects=parts):
-            bpy.ops.object.join()
-        p = parts[0]; p.name = f'tree_proto_{k}'
-        for c in p.users_collection: c.objects.unlink(p)
-        protos.append(p.data)
+    protos = [rain_tree_mesh(k, rng) for k in range(4)]
     n = 0
     for t in trees:
         x, y = t['x'] + TREE_SHIFT[0], t['y'] + TREE_SHIFT[1]
         if (mathutils.Vector((x, y, 0)) - C).length < 34: continue                 # works area: no trees under the building
         hit = bvh.ray_cast(mathutils.Vector((x, y, 200)), mathutils.Vector((0, 0, -1)))
         if hit[0] is None: continue
-        h = max(6.0, t['z1'] - t['z0']); r = max(2.2, t['r'] * 1.1)
-        if any((mathutils.Vector((x, y, 0)) - mathutils.Vector((e[0], e[1], 0))).length < 26 for e in KEEP_CLEAR): continue
+        h = min(16.0, max(8.0, (t['z1'] - t['z0']) * 1.1)); w = min(22.0, max(h * 1.2, t['r'] * 2.2))   # rain tree 12-22 m wide
+        if any((mathutils.Vector((x, y, 0)) - mathutils.Vector((e[0], e[1], 0))).length < w / 2 + 10 for e in KEEP_CLEAR): continue   # no canopy over a camera
         o = bpy.data.objects.new(f'tree{n}', protos[n % 4]); col.objects.link(o)
-        o.location = hit[0]; o.scale = (r * 0.95, r * 0.95, h / 1.5); o.rotation_euler.z = random.uniform(0, 6.28); n += 1
+        o.location = hit[0]; o.scale = (w, w, h); o.rotation_euler.z = random.uniform(0, 6.28); n += 1
     print('trees', n)
+
+
+def add_people(bvh, seed=7):
+    """simple scale figures (1.6-1.8 m) on the plaza, arcade, court and L1 bridge"""
+    import bmesh
+    rng = random.Random(seed)
+    col = bpy.data.collections.new('PEOPLE'); bpy.context.scene.collection.children.link(col)
+    cloth = [make_mat(f'R_cloth{i}', hex2(h), .85, 0, 'solid') for i, h in enumerate(['#F2F2EE', '#1F2A44', '#C4572E', '#2E7D74', '#D9A1B8', '#E8C76A', '#3A3A3A', '#9BB7D4'])]
+    skin = make_mat('R_skin', hex2('#A8714F'), .6, 0, 'solid')
+    spots = [(rng.uniform(12, 30), rng.uniform(110, 175), 'g') for _ in range(14)] + \
+            [(rng.uniform(3.8, 8.5), rng.uniform(0, 360), GF) for _ in range(12)] + \
+            [(rng.uniform(9.5, 12.8), rng.uniform(0, 360), GF) for _ in range(10)] + \
+            [(rng.uniform(9.2, 11.2), rng.uniform(0, 360), L1) for _ in range(10)]
+    for k, (r, deg, z) in enumerate(spots):
+        x, y, _ = P(r, deg, 0)
+        if z == 'g':
+            hit = bvh.ray_cast(mathutils.Vector((x, y, 60)), mathutils.Vector((0, 0, -1)))
+            if hit[0] is None: continue
+            z = hit[0].z
+        h = rng.uniform(1.6, 1.8)
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.17, radius2=0.22, depth=h * 0.52,
+                              matrix=mathutils.Matrix.Translation((0, 0, h * 0.26)))                 # legs + skirt
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.21, radius2=0.17, depth=h * 0.3,
+                              matrix=mathutils.Matrix.Translation((0, 0, h * 0.67)))                 # torso
+        nb = len(bm.faces)
+        bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.11, matrix=mathutils.Matrix.Translation((0, 0, h * 0.9)))
+        for i, f in enumerate(bm.faces): f.material_index = 1 if i >= nb else 0
+        me = bpy.data.meshes.new('person'); bm.to_mesh(me); bm.free()
+        me.materials.append(rng.choice(cloth)); me.materials.append(skin)
+        o = bpy.data.objects.new(f'person{k}', me); col.objects.link(o); o.location = (x, y, z)
+        o.scale = (1, 0.7, 1); o.rotation_euler.z = rng.uniform(0, 6.28)
+
+
+def interior_day_lights():
+    """daytime ceiling lights (as a real mall has on): soft panels under the L1 soffit and the L1 ceiling"""
+    col = bpy.data.collections.new('DAYLIGHTS'); bpy.context.scene.collection.children.link(col)
+    for z, radii in ((L1 - 1.25, (10.6, 12.2, 15.5, 19.0, 22.0)), (L1 + 3.3, (9.6, 11.0, 14.5, 18.5, 22.0))):
+        for R in radii:
+            n = int(2 * math.pi * R / 4.0)
+            for k in range(n):
+                a = 2 * math.pi * (k + 0.5) / n
+                ld = bpy.data.lights.new('d', 'AREA'); ld.size = 1.2; ld.energy = 260; ld.color = (1.0, 0.95, 0.88)
+                o = bpy.data.objects.new('d', ld); o.location = (C.x + R * math.cos(a), C.y + R * math.sin(a), z); col.objects.link(o)
 
 
 def sun_dir(month, day, hour_local):
@@ -259,36 +337,118 @@ VIEWS = {
     'south':  (P(45, 200, ('g', 1.7)), P(0, 0, 11.0), 16, 0.24, (12, 10, 10.0), False),
     'west':   (P(58, 250, ('g', 1.7)), P(0, 0, 11.0), 18, 0.20, (12, 10, 16.5), False),
 }
+# orthographic board views: name -> (eye offset from C, target offset, ortho scale, aspect, (month, day, hour))
+ORTHO = {
+    'expl':    ((150, -150, 140), (0, 0, 22), 92, 1.0, (12, 10, 10.5)),     # exploded axo: L1 +14, ROOF +30, no terrain
+    'section': ((0, -300, 13), (0, 0, 13), 96, 0.5, (12, 21, 13.2)),       # cut on the E-W line through the vortex, looking north
+    'plan':    ((0, 0, 400), (0, 0, 0), 150, 1.0, (12, 21, 10.0)),          # site plan 150 x 150 m, 10:00 shadows
+}
+for _k in range(1, 5):     # concept form steps: same axo as 'expl', building added level by level, nothing moved
+    ORTHO[f'step{_k}'] = ((150, -150, 140), (0, 0, 12), 84, 0.75, (12, 10, 10.5))
+EXPL = {'L1': 14.0, 'ROOF': 30.0}
 
 
-def render(blend, out, views, samples=96, width=2000):
+def ortho_camera(v):
+    eo, to, sc_, asp, _ = ORTHO[v]
+    cd = bpy.data.cameras.get('CAM') or bpy.data.cameras.new('CAM')
+    cam = bpy.data.objects.get('CAM') or bpy.data.objects.new('CAM', cd)
+    if cam.name not in bpy.context.scene.collection.objects: bpy.context.scene.collection.objects.link(cam)
+    eye = C + mathutils.Vector(eo); tgt = C + mathutils.Vector(to)
+    cam.location = eye; cd.type = 'ORTHO'; cd.ortho_scale = sc_; cd.shift_y = 0
+    cam.rotation_euler = (tgt - eye).to_track_quat('-Z', 'Y').to_euler()
+    cd.clip_start = (abs(eo[1]) if v == 'section' else 0.1); cd.clip_end = 5000
+    bpy.context.scene.camera = cam
+    return asp
+
+
+def set_view_state(v):
+    """exploded / section / normal: move the level collections, hide terrain + trees where needed"""
+    for name, dz in EXPL.items():
+        for o in bpy.data.collections[name].objects:
+            base = o.get('z0', None)
+            if base is None: o['z0'] = o.location.z; base = o.location.z
+            o.location.z = base + (dz if v == 'expl' else 0.0)
+    terrain = v in ('expl',)
+    step = int(v[4:]) if v.startswith('step') else 0
+    for o in bpy.data.collections['SITE+GF'].objects:
+        if o.name.startswith('SketchUp_Instance') or o.name.startswith('car'): o.hide_render = terrain or (step and o.name.startswith('car'))
+        elif step:                                  # step 1 = the plateau only: hide the GF building (bbox centre within R30)
+            bb = [o.matrix_world @ mathutils.Vector(c) for c in o.bound_box]; cx = sum((p for p in bb), mathutils.Vector()) / 8
+            o.hide_render = step == 1 and (mathutils.Vector((cx.x, cx.y, 0)) - mathutils.Vector((C.x, C.y, 0))).length < 30 and cx.z > C.z - 2
+        else: o.hide_render = False
+    if step:
+        bpy.data.collections['L1'].hide_render = step < 3; bpy.data.collections['ROOF'].hide_render = step < 4
+    else:
+        bpy.data.collections['L1'].hide_render = False; bpy.data.collections['ROOF'].hide_render = False
+    for cn in ('TREES', 'PEOPLE'):
+        if cn in bpy.data.collections: bpy.data.collections[cn].hide_render = v in ('expl', 'section') or v.startswith('step')
+    far = bpy.data.objects.get('FAR_GROUND')
+    if far: far.hide_render = v in ('expl', 'section', 'plan') or v.startswith('step')
+    if 'DAYLIGHTS' in bpy.data.collections: bpy.data.collections['DAYLIGHTS'].hide_render = v not in ('court', 'bridge', 'section')
+
+
+def line_pass(path, thick=1.1):
+    """Freestyle linework only (black on transparent): every material held out, 1 sample"""
+    sc = bpy.context.scene; vl = bpy.context.view_layer
+    hold = bpy.data.materials.get('R_hold') or bpy.data.materials.new('R_hold')
+    hold.use_nodes = True; nt = hold.node_tree; nt.nodes.clear()
+    nt.links.new(nt.nodes.new('ShaderNodeHoldout').outputs[0], nt.nodes.new('ShaderNodeOutputMaterial').inputs[0])
+    keep = (sc.cycles.samples, sc.render.film_transparent, sc.cycles.use_denoising, vl.material_override)
+    trees = bpy.data.collections.get('TREES'); th = trees.hide_render if trees else None
+    if trees: trees.hide_render = True                    # canopies would be a scribble: trees stay as tone only
+    sc.cycles.samples = 1; sc.cycles.use_denoising = False; sc.render.film_transparent = True; vl.material_override = hold
+    sc.render.use_freestyle = True; sc.render.line_thickness_mode = 'ABSOLUTE'; sc.render.line_thickness = thick
+    fs = vl.freestyle_settings; fs.crease_angle = math.radians(140); fs.use_culling = False
+    ls = fs.linesets[0] if fs.linesets else fs.linesets.new('L')
+    ls.select_silhouette = ls.select_border = ls.select_crease = True; ls.select_external_contour = True
+    if ls.linestyle is None: ls.linestyle = bpy.data.linestyles.get('LS') or bpy.data.linestyles.new('LS')
+    ls.linestyle.color = (0.05, 0.05, 0.05); ls.linestyle.thickness = thick
+    sc.render.filepath = path; bpy.ops.render.render(write_still=True)
+    sc.render.use_freestyle = False
+    sc.cycles.samples, sc.render.film_transparent, sc.cycles.use_denoising, vl.material_override = keep
+    if trees: trees.hide_render = th
+
+
+def render(blend, out, views, samples=96, width=2000, mode='both'):
     bpy.ops.wm.open_mainfile(filepath=blend)
     sc = bpy.context.scene
     setup_materials(); bvh = ground_bvh()
     for v in views:
-        VIEWS[v] = (ground_z(bvh, VIEWS[v][0]),) + VIEWS[v][1:]; KEEP_CLEAR.append(VIEWS[v][0])
-    add_trees(bvh)
+        if v in VIEWS:
+            VIEWS[v] = (ground_z(bvh, VIEWS[v][0]),) + VIEWS[v][1:]; KEEP_CLEAR.append(VIEWS[v][0])
+    add_trees(bvh); add_people(bvh); interior_day_lights()
     bpy.ops.mesh.primitive_circle_add(vertices=64, radius=4000, fill_type='NGON', location=(C.x, C.y, -1.0))
     far = bpy.context.object; far.name = 'FAR_GROUND'; far.data.materials.append(make_mat('R_far', hex2('#5E7F44'), .95, 0, 'solid'))
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples
     sc.cycles.use_denoising = True; sc.cycles.denoiser = 'OPENIMAGEDENOISE'
     sc.cycles.max_bounces = 6; sc.cycles.transmission_bounces = 6; sc.cycles.transparent_max_bounces = 12
     sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
-    sc.render.resolution_x = width; sc.render.resolution_y = int(width * 0.625); sc.render.film_transparent = False
+    sc.render.film_transparent = False
     lit = False
     for v in views:
-        eye, tgt, lens, sy, (mo, dd, hr), dusk = VIEWS[v]
+        set_view_state(v)
+        sc.render.film_transparent = v in ORTHO          # board drawings: paper behind, no sky
+        if v in ORTHO:
+            asp = ortho_camera(v); mo, dd, hr = ORTHO[v][4]; dusk = False
+            sc.render.resolution_x = width; sc.render.resolution_y = int(width * asp)
+        else:
+            eye, tgt, lens, sy, (mo, dd, hr), dusk = VIEWS[v]
+            bpy.data.cameras.get('CAM') and setattr(bpy.data.cameras['CAM'], 'type', 'PERSP')
+            camera(eye, tgt, lens, sy, level=v in ('hero', 'south', 'west', 'bridge'))
+            sc.render.resolution_x = width; sc.render.resolution_y = int(width * 0.625)
         az, alt = sun_dir(mo, dd, hr)
         world(az, alt, 0.5 if dusk else 0.16, dusk)
         if dusk and not lit: interior_lights(); lit = True
         if 'LIGHTS' in bpy.data.collections: bpy.data.collections['LIGHTS'].hide_render = not dusk
-        sc.view_settings.exposure = 0.6 if dusk else (0.7 if v in ('court', 'bridge') else 0.0)
-        camera(eye, tgt, lens, sy, level=v in ('hero', 'south', 'west', 'bridge'))
-        sc.render.filepath = os.path.join(out, f'tt6_{v}.png')
+        sc.view_settings.exposure = 0.6 if dusk else (1.0 if v in ('court', 'bridge') else 0.0)
         print('render', v, 'sun az %.0f alt %.0f' % (az, alt), flush=True)
-        bpy.ops.render.render(write_still=True)
+        if mode in ('both', 'color'):
+            sc.render.filepath = os.path.join(out, f'tt6_{v}.png'); bpy.ops.render.render(write_still=True)
+        if mode in ('both', 'lines'):
+            line_pass(os.path.join(out, f'tt6_{v}_lines.png'), thick=1.0 * width / 2400 + 0.2)
 
 
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-    render(a[0], a[1], a[2].split(','), int(a[3]) if len(a) > 3 else 96, int(a[4]) if len(a) > 4 else 2000)
+    render(a[0], a[1], a[2].split(','), int(a[3]) if len(a) > 3 else 96, int(a[4]) if len(a) > 4 else 2000,
+           a[5] if len(a) > 5 else 'both')
