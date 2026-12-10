@@ -15,11 +15,11 @@ SHOTS = [  # (title, sub, seconds, [(eye, target), ...] keys)
     ('TITIK TEMU', 'SIMPUL RASA SEMENANJUNG · TEMERLOH', 7.0,
      [((170, 135, 80), (0, 0, 12)), ((120, 140, 55), (0, 0, 11)), ((80, 145, 30), (0, 0, 10))]),
     ('LAMAN TEMU', 'THE STEPS UP FROM THE MAIN ROAD', 8.0,
-     [((52, 146, ('g', 1.7)), (0, 0, 11)), ((40, 146, ('g', 1.7)), (0, 0, 10)), ((30, 148, ('g', 1.7)), (0, 0, 9.5))]),
+     [((46, 140, ('g', 1.7)), (0, 0, 11)), ((38, 141, ('g', 1.7)), (0, 0, 10.5)), ((31, 143, ('g', 1.7)), (0, 0, 10))]),
     ('THE COURT', 'UNDER THE RAIN VORTEX', 8.0,
      [((22, 150, 'GF+1.6'), (0, 0, 'GF+3')), ((13, 152, 'GF+1.6'), (0, 0, 'GF+5')), ((6.5, 155, 'GF+1.6'), (0, 0, 'GF+24'))]),
-    ('JAMBATAN', 'THE L1 RING BRIDGE', 8.0,
-     [((10.2, 205, 'L1+1.6'), ('t', 'L1+1.2')), ((10.2, 165, 'L1+1.6'), ('t', 'L1+1.2')), ((10.2, 125, 'L1+1.6'), ('t', 'L1+1.2'))]),
+    ('JAMBATAN', 'THE L1 RING BRIDGE, ACROSS THE COURT', 8.0,
+     [((11.0, 203, 'L1+1.6'), (10.2, 25, 'L1+1.4')), ((11.0, 196, 'L1+1.6'), (10.2, 55, 'L1+1.4')), ((11.0, 189, 'L1+1.6'), (10.2, 85, 'L1+1.4'))]),
     ('GELOMBANG', 'THE WAVE ROOF FROM ABOVE', 7.0,
      [((40, 250, 30), (0, 0, 16)), ((80, 235, 50), (0, 0, 14)), ((125, 225, 70), (0, 0, 12))]),
 ]
@@ -63,7 +63,7 @@ def frames_blender(blend, out, width=960, fps=12, every=1, samples=4):
     cd.sensor_width = 36; cd.clip_start = 0.1; cd.clip_end = 3000
 
     def zof(z, x, y):
-        if isinstance(z, tuple): return R.ground_z(bvh, R.P(math.hypot(x - R.C.x, y - R.C.y), math.degrees(math.atan2(x - R.C.x, y - R.C.y)), z)).z
+        if isinstance(z, tuple): return R.ground_z(bvh, [x, y, z])[2]
         if isinstance(z, str):
             base, dz = z.split('+'); return {'GF': R.GF, 'L1': R.L1}[base] + float(dz)
         return z
@@ -89,8 +89,11 @@ def frames_blender(blend, out, width=960, fps=12, every=1, samples=4):
             cd.lens = 14 if si in (2, 3) else (18 if si == 1 else 26)
             inside = si in (2, 3); bpy.data.collections['DAYLIGHTS'].hide_render = not inside
             sc.view_settings.exposure = 1.0 if inside else 0.0
-            sc.render.filepath = os.path.join(out, f'f{k:05d}.png'); bpy.ops.render.render(write_still=True); k += 1
+            fp = os.path.join(out, f'f{k + f:05d}.png')
+            if os.path.exists(fp): continue                     # resume: frames already made stay
+            sc.render.filepath = fp; bpy.ops.render.render(write_still=True)
             if f % 12 == 0: print('shot', si, 'frame', f, '/', n, flush=True)
+        k += n
 
 
 def post(frames, out_mp4, fps=12):
