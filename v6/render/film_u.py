@@ -22,7 +22,10 @@ SHOTS = [  # (title, sub, seconds, [(eye, target), ...] keys)
      [((11.0, 203, 'L1+1.6'), (10.2, 25, 'L1+1.4')), ((11.0, 196, 'L1+1.6'), (10.2, 55, 'L1+1.4')), ((11.0, 189, 'L1+1.6'), (10.2, 85, 'L1+1.4'))]),
     ('GELOMBANG', 'THE WAVE ROOF FROM ABOVE', 7.0,
      [((40, 250, 30), (0, 0, 16)), ((80, 235, 50), (0, 0, 14)), ((125, 225, 70), (0, 0, 12))]),
+    ('SENJA', 'DUSK: THE RING LIT FROM INSIDE', 8.0,
+     [((104, 240, 25), (0, 0, 13)), ((94, 229, 21), (0, 0, 13)), ((84, 218, 18), (0, 0, 12.5))]),
 ]
+DUSK = {'SENJA'}          # dusk shots: evening sky + warm interior lights, warm glow kept in the halftone
 
 
 def catmull(ps, t):
@@ -46,6 +49,9 @@ def frames_blender(blend, out, width=960, fps=12, every=1, samples=4):
     for _, _, _, keys in SHOTS:
         for e, _ in keys:
             if isinstance(e[2], tuple) or isinstance(e[2], str): R.KEEP_CLEAR.append(R.P(e[0], e[1], 0))
+    for t, _, _, keys in SHOTS:            # dusk: nothing between the camera path and the lit ring
+        if t in DUSK:
+            for e, _ in keys: R.SIGHT_CLEAR.append((R.P(e[0], e[1], 0), R.P(0, 0, 0)))
     R.add_trees(bvh); R.add_people(bvh)
     R.interior_day_lights()
     sc = bpy.context.scene
@@ -70,8 +76,16 @@ def frames_blender(blend, out, width=960, fps=12, every=1, samples=4):
 
     def xy(r, b): return R.C.x + r * math.sin(math.radians(b)), R.C.y + r * math.cos(math.radians(b))
     k = 0
+    lit = False
     for si, (title, sub, secs, keys) in enumerate(SHOTS):
-        n = int(round(secs * fps))
+        n = int(round(secs * fps)); dusk = title in DUSK
+        if dusk:
+            az, alt = R.sun_dir(12, 10, 18.95); R.world(az, alt, 0.5, True)
+            if not lit: R.interior_lights(); lit = True
+        else:
+            az, alt = R.sun_dir(12, 10, 10.0); R.world(az, alt, 0.16)
+        if 'LIGHTS' in bpy.data.collections: bpy.data.collections['LIGHTS'].hide_render = not dusk
+        sc.render.film_transparent = dusk                      # dusk sky -> paper in the post
         eyes = [(r, b) for (r, b, _), _ in keys]; ez = [z for (_, _, z), _ in keys]
         for f in range(0, n, every):
             t = ease(f / max(1, n - 1))
@@ -86,9 +100,9 @@ def frames_blender(blend, out, width=960, fps=12, every=1, samples=4):
                 tx, ty = xy(tr[0], tr[1]); tz = catmull([(v,) for v in tzs], t)[0]
             eye = mathutils.Vector((x, y, z)); look = mathutils.Vector((tx, ty, tz))
             cam.location = eye; cam.rotation_euler = (look - eye).to_track_quat('-Z', 'Y').to_euler()
-            cd.lens = 14 if si in (2, 3) else (18 if si == 1 else 26)
+            cd.lens = 14 if si in (2, 3) else (18 if si == 1 else (30 if dusk else 26))
             inside = si in (2, 3); bpy.data.collections['DAYLIGHTS'].hide_render = not inside
-            sc.view_settings.exposure = 1.0 if inside else 0.0
+            sc.view_settings.exposure = 1.0 if inside else (0.6 if dusk else 0.0)
             fp = os.path.join(out, f'f{k + f:05d}.png')
             if os.path.exists(fp): continue                     # resume: frames already made stay
             sc.render.filepath = fp; bpy.ops.render.render(write_still=True)
@@ -108,14 +122,19 @@ def post(frames, out_mp4, fps=12):
     starts = []; acc = 0
     for title, sub, secs, _ in SHOTS: starts.append((acc, title, sub)); acc += int(round(secs * fps))
     for i, p in enumerate(fs):
-        im = Image.open(p).convert('RGB'); W, H = im.size
+        im = Image.open(p)
+        if im.mode == 'RGBA':                                       # transparent dusk sky = paper
+            bg = Image.new('RGBA', im.size, (255, 255, 255, 255)); bg.alpha_composite(im); im = bg
+        im = im.convert('RGB'); W, H = im.size
         g = np.asarray(im.convert('L').filter(ImageFilter.GaussianBlur(0.6)), float)
         gx = np.abs(np.diff(g, axis=1, prepend=g[:, :1])); gy = np.abs(np.diff(g, axis=0, prepend=g[:1]))
         a = np.asarray(im, float); veg = (a[..., 1] > a[..., 0] + 8) & (a[..., 1] > a[..., 2] + 8)
         edge = (((gx + gy) > 40) & ~veg).astype(np.uint8) * 255         # ink where the shading jumps, not in the leaves
         ln = Image.new('RGBA', im.size, (0, 0, 0, 0)); ln.putalpha(Image.fromarray(edge).filter(ImageFilter.MaxFilter(1)))
         ln = Image.merge('RGBA', (Image.new('L', im.size, 20),) * 3 + (ln.split()[3],))
-        fr = style.halftone(im, ln, max(3, W // 320), sky_white=True, veg_lift=0.35)
+        s0_, t_, _ = max((s for s in starts if s[0] <= i), key=lambda s: s[0])
+        kw = dict(glow=1.0, gamma=1.5) if t_ in DUSK else {}
+        fr = style.halftone(im, ln, max(3, W // 320), sky_white=True, veg_lift=0.35, **kw)
         # title card: the shot title fades in for the first 2.5 s of each shot
         s0, t, sub = max((s for s in starts if s[0] <= i), key=lambda s: s[0]); dt = (i - s0) / fps
         if dt < 3.0:
