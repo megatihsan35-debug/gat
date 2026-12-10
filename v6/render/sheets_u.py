@@ -123,7 +123,7 @@ def board_concept(out):
             d.text((q1[0] + 8, q1[1] - 30), 'KIBLAT 292.3°', font=ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', Wp // 45), fill=TEAL_RGB)
         B.image(im, (x, 82, w, w * 0.75), fit='cover')
         step_no(B, x, 82 + w * 0.75 + 10, i + 1, 13); B.t(x + 34, 82 + w * 0.75 + 14, t, 9, True)
-        B.para(x + 34, 82 + w * 0.75 + 32, s, 6.2, w - 36, lh=1.35)
+        B.para(x + 34, 82 + w * 0.75 + 32, s, 7.6, w - 36, lh=1.38)
     # -- middle right: exploded axo with leaders
     try:
         ex = ht('expl', 4)
