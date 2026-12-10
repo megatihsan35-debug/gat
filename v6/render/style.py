@@ -11,6 +11,7 @@ from PIL import Image, ImageFilter
 
 PALE, MID, TEAL, DEEP = (0xC0, 0xDE, 0xDE), (0x9C, 0xC0, 0xC6), (0x72, 0xAE, 0xB4), (0x3F, 0x7A, 0x80)
 WHITE = (255, 255, 255)
+AMBER_LO, AMBER_HI = (0xD9, 0x7E, 0x26), (0xFF, 0xD0, 0x70)   # warm interior light (dusk only)
 
 
 def screen(h, w, cell, angle=45.0):
@@ -21,7 +22,7 @@ def screen(h, w, cell, angle=45.0):
     return np.sqrt(du * du + dv * dv) / 0.7071          # 0 centre .. 1 cell corner
 
 
-def halftone(color, lines=None, cell=7, sky_white=True, keep=None, gamma=0.9, veg_lift=0.35, norm=True, despeckle=0):
+def halftone(color, lines=None, cell=7, sky_white=True, keep=None, gamma=0.9, veg_lift=0.35, norm=True, despeckle=0, glow=0.0):
     if color.mode == 'RGBA':                           # transparent film = paper
         bg = Image.new('RGBA', color.size, (255, 255, 255, 255)); bg.alpha_composite(color); color = bg
     im = np.asarray(color.convert('RGB'), np.float32) / 255.0
@@ -62,6 +63,18 @@ def halftone(color, lines=None, cell=7, sky_white=True, keep=None, gamma=0.9, ve
         lab, n = label(binary_dilation(ink, iterations=2))
         sizes = np.bincount(lab.ravel()); small = sizes < despeckle * (w * h) / 4e6
         small[0] = False; res = np.asarray(res).copy(); res[small[lab] & ink] = 255; res = Image.fromarray(res)
+    if glow:                                           # dusk: the lit glass stays warm, with a soft bloom, the rest stays teal
+        r_, b_ = im[..., 0], im[..., 2]; L0 = 0.2126 * r_ + 0.7152 * im[..., 1] + 0.0722 * b_
+        veg = (im[..., 1] > im[..., 0] + 0.02) & (im[..., 1] > b_ + 0.02)
+        m = np.clip((r_ - b_ - 0.05) * 6, 0, 1) * np.clip((L0 - 0.2) * 3.5, 0, 1) * (1 - sky) * (1 - veg)
+        t = np.clip((L0 - 0.25) / 0.6, 0, 1)[..., None]
+        amber = (1 - t) * np.array(AMBER_LO, np.float32) + t * np.array(AMBER_HI, np.float32)
+        base = np.asarray(res, np.float32)
+        out2 = base * (1 - m[..., None]) + amber * m[..., None]
+        bl = np.asarray(Image.fromarray((m * L0 * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(max(2, w / 160))), np.float32) / 255
+        bl = np.clip(bl * glow * 1.6, 0, 1)[..., None]
+        out2 = 255 - (255 - out2) * (1 - bl * np.array([0.0, 0.18, 0.55], np.float32))   # screen in a warm light
+        res = Image.fromarray(out2.clip(0, 255).astype(np.uint8))
     if lines is not None:
         ln = lines.convert('RGBA')
         if ln.size != res.size: ln = ln.resize(res.size, Image.LANCZOS)

@@ -34,7 +34,8 @@ def ht(v, cell=5, lines=True, crop=None):
     if not os.path.exists(p) or os.path.getmtime(p) < os.path.getmtime(os.path.join(RD, f'tt6_{v}.png')):
         c = Image.open(os.path.join(RD, f'tt6_{v}.png')); lp = os.path.join(RD, f'tt6_{v}_lines.png')
         l = Image.open(lp) if lines and os.path.exists(lp) else None
-        style.halftone(c, l, cell, despeckle=2500 if v in ('hero', 'south', 'west', 'aerial') else 0).save(p)
+        kw = dict(glow=1.0, gamma=1.5) if v == 'dusk' else {}           # dusk: warm lit glass, darker teal night
+        style.halftone(c, l, cell, despeckle=2500 if v in ('hero', 'south', 'west', 'aerial') else 0, **kw).save(p)
     im = Image.open(p)
     return im.crop(crop) if crop else im
 
@@ -174,12 +175,14 @@ def board_perspectives(out):
     B = Board('PERSPECTIVES', 'A-901')
     B.image(ht('hero'), (70, 40, 1500, 938)); B.label(70, 986, 'LAMAN TEMU · THE STEPS UP TO THE HALL', 'MORNING, LOOKING NORTH-WEST FROM THE PLAZA ON JALAN TOK MUDA AWANG NGAH', 620)
     B.image(ht('aerial'), (1600, 40, 740, 463)); B.label(1600, 511, 'AERIAL FROM THE SOUTH-EAST', 'THE WAVE ROOF ON THE PLATEAU AMONG THE RAIN TREES', 520)
-    B.image(ht('south'), (1600, 576, 740, 402)); B.label(1600, 986, 'SELATAN GATE FROM THE MAIN ROAD', 'THE STAIR AND THE HALL FACADE OVER THE PLINTH', 520)
-    for i, (v, t, s) in enumerate([('court', 'THE COURT · RAIN VORTEX', 'GF, LOOKING UP TO THE OCULUS'),
-                                   ('bridge', 'L1 RING BRIDGE', 'ACROSS THE COURT VOID TO THE VORTEX'),
-                                   ('west', 'TENGAH GATE · WEST LANE', 'AFTERNOON, DROP-OFF AND PARKING')]):
-        x = 70 + i * 765
-        B.image(ht(v), (x, 1050, 740, 432)); B.label(x, 1490, t, s, 520)
+    B.image(ht('dusk'), (1600, 576, 740, 402)); B.label(1600, 986, 'DUSK FROM THE SOUTH-WEST', 'THE RING LIT FROM INSIDE: A WARM LANTERN ON THE PLATEAU', 520)
+    cw = (2270 - 3 * 25) / 4
+    for i, (v, t, s_) in enumerate([('court', 'THE COURT · RAIN VORTEX', 'GF, LOOKING UP TO THE OCULUS'),
+                                    ('bridge', 'L1 RING BRIDGE', 'ACROSS THE COURT VOID TO THE VORTEX'),
+                                    ('south', 'SELATAN GATE', 'THE STAIR AND THE HALL FACADE FROM THE MAIN ROAD'),
+                                    ('west', 'TENGAH GATE · WEST LANE', 'AFTERNOON, DROP-OFF AND PARKING')]):
+        x = 70 + i * (cw + 25)
+        B.image(ht(v), (x, 1050, cw, 432)); B.label(x, 1490, t, s_, cw - 40)
     B.save(out, 'TT6_A-901_PERSPECTIVES')
 
 

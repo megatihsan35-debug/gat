@@ -145,6 +145,11 @@ def ground_bvh():
 
 
 KEEP_CLEAR = []                                         # camera eyes: no tree right in front of the lens
+SIGHT_CLEAR = []                                        # (eye, target) sight lines kept free of canopies (dusk)
+
+
+def seg_dist(p, a, b):
+    ab = b - a; t = max(0.0, min(1.0, (p - a).dot(ab) / max(1e-9, ab.dot(ab)))); return (p - (a + ab * t)).length
 
 
 def leaf_mat():
@@ -213,6 +218,9 @@ def add_trees(bvh, seed=3):
         if hit[0] is None: continue
         h = min(16.0, max(8.0, (t['z1'] - t['z0']) * 1.1)); w = min(22.0, max(h * 1.2, t['r'] * 2.2))   # rain tree 12-22 m wide
         if any((mathutils.Vector((x, y, 0)) - mathutils.Vector((e[0], e[1], 0))).length < w / 2 + 10 for e in KEEP_CLEAR): continue   # no canopy over a camera
+        p2 = mathutils.Vector((x, y, 0))
+        if any(seg_dist(p2, mathutils.Vector((e[0], e[1], 0)), mathutils.Vector((t_[0], t_[1], 0))) < w / 2 + 2 and (p2 - mathutils.Vector((C.x, C.y, 0))).length > 26
+               for e, t_ in SIGHT_CLEAR): continue          # nothing between the camera and the building
         o = bpy.data.objects.new(f'tree{n}', protos[n % 4]); col.objects.link(o)
         o.location = hit[0]; o.scale = (w, w, h); o.rotation_euler.z = random.uniform(0, 6.28); n += 1
     print('trees', n)
@@ -416,6 +424,7 @@ def render(blend, out, views, samples=96, width=2000, mode='both'):
     for v in views:
         if v in VIEWS:
             VIEWS[v] = (ground_z(bvh, VIEWS[v][0]),) + VIEWS[v][1:]; KEEP_CLEAR.append(VIEWS[v][0])
+            if VIEWS[v][5]: SIGHT_CLEAR.append((VIEWS[v][0], VIEWS[v][1]))     # dusk: an open view to the lit ring
     add_trees(bvh); add_people(bvh); interior_day_lights()
     bpy.ops.mesh.primitive_circle_add(vertices=64, radius=4000, fill_type='NGON', location=(C.x, C.y, -1.0))
     far = bpy.context.object; far.name = 'FAR_GROUND'; far.data.materials.append(make_mat('R_far', hex2('#5E7F44'), .95, 0, 'solid'))
@@ -427,7 +436,7 @@ def render(blend, out, views, samples=96, width=2000, mode='both'):
     lit = False
     for v in views:
         set_view_state(v)
-        sc.render.film_transparent = v in ORTHO          # board drawings: paper behind, no sky
+        sc.render.film_transparent = v in ORTHO or (v in VIEWS and VIEWS[v][5])   # board drawings + dusk: sky -> paper
         if v in ORTHO:
             asp = ortho_camera(v); mo, dd, hr = ORTHO[v][4]; dusk = False
             sc.render.resolution_x = width; sc.render.resolution_y = int(width * asp)
