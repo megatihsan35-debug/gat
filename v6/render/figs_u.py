@@ -102,7 +102,7 @@ FLAVOUR = {   # signature dish of each state (as commonly known) -> the guest sh
 TEMERLOH = (102.418, 3.448)
 
 
-def peninsula_map(width_in=7.2):
+def peninsula_map(width_in=7.2, threads=True):
     from shapely.geometry import shape
     from shapely.ops import unary_union
     gj = json.load(open(os.path.join(HERE, '..', '..', 'v3', 'peninsula_states.geojson')))
@@ -129,7 +129,7 @@ def peninsula_map(width_in=7.2):
         for n, g in S.items():
             c = np.array(g.representative_point().coords[0]); lab = np.array(LAB[n], float)
             ax.plot(*c, 'o', ms=2.6, color=INK)
-            if n != 'Pahang':   # the flavour travels: a curved thread from each state to the knot
+            if n != 'Pahang' and threads:   # the flavour travels: a curved thread from each state to the knot
                 m = (c + T) / 2; nrm = np.array([-(T - c)[1], (T - c)[0]]); nrm /= np.linalg.norm(nrm) + 1e-9
                 ctrl = m + nrm * 0.18 * np.linalg.norm(T - c) * (1 if c[0] < T[0] else -1)
                 tt = np.linspace(0, 1, 60)[:, None]; pts = (1 - tt) ** 2 * c + 2 * (1 - tt) * tt * ctrl + tt ** 2 * T
