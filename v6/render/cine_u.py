@@ -37,7 +37,7 @@ SHOTS = [
              "A floor that floats around a void.", "And over it all, a roof that moves like water."],
          steps=['GROUND', 'THE RING', 'THE FLOATING FLOOR', 'THE WAVE ROOF']),
     dict(id='plan', kind='3d', min=9.0, lens=40, tod=11.5, down=True,
-         keys=[((0, 0, 175), (0, 0, 0)), ((0, 0, 150), (0, 0, 0))], roll=(-18, 8),
+         keys=[((0, 0, 205), (0, 0, 0)), ((0, 0, 178), (0, 0, 0))], roll=(-18, 8), occlude=False,
          vo=["Four gates, open to the four directions.", "And one line, turned to the {kiblat}."],
          pins=[('TIMUR', (29, 22.5, 'GF+0')), ('SELATAN', (29, 190.5, 'GF+0')), ('TENGAH', (29, 254.2, 'GF+0')),
                ('UTARA', (29, 320.2, 'GF+0'))],      # the gates as they are in the user's model (ray-probed, not plan6)
@@ -212,13 +212,52 @@ def shop_colours(R, sc, states, shots):
     return pins
 
 
+def opal_rooflights(R):
+    """the user's glass faces on the roof (TT37) outside the oculus funnel: opal rooflights (frosted), so from above they
+    read as light panes, not black holes into the dark interior. The funnel glazing (inside R9.5) stays clear."""
+    import bpy
+    opal = R.make_mat('R_opal', R.hex2('#E6ECEC'), .5, 0, 'solid')
+    b = opal.node_tree.nodes['Principled BSDF']; b.inputs['Transmission Weight'].default_value = 0.35; b.inputs['Roughness'].default_value = 0.55
+    n = 0
+    for o in bpy.data.collections['ROOF'].all_objects:
+        if o.type != 'MESH': continue
+        slots = [i for i, sl in enumerate(o.material_slots) if sl.material and sl.material.name in ('R_TT37', 'R_Glass_Basic_01')]
+        if not slots: continue
+        me = o.data; me.materials.append(opal); k = len(o.material_slots) - 1; o.material_slots[k].link = 'DATA'
+        mw = o.matrix_world
+        for p in me.polygons:
+            if p.material_index in slots:
+                c = mw @ p.center
+                if math.hypot(c.x - R.C.x, c.y - R.C.y) > 9.5: p.material_index = k; n += 1
+    print('opal rooflights', n, flush=True)
+    # holes in the top shell show the dark back of the soffit under it: seen straight from the camera, a back face of a
+    # roof-only material reads as lit roof (light paths unchanged, so nothing else in the scene changes)
+    roof_m, other_m = set(), set()
+    for o in bpy.data.objects:
+        if o.type != 'MESH': continue
+        ms = {sl.material.name for sl in o.material_slots if sl.material}
+        (roof_m if o.users_collection[0].name == 'ROOF' else other_m).update(ms)
+    for mn in roof_m - other_m - {'R_opal', 'R_TT37', 'R_Glass_Basic_01'}:
+        m = bpy.data.materials[mn]; nt = m.node_tree; out = next(nd for nd in nt.nodes if nd.type == 'OUTPUT_MATERIAL')
+        src = out.inputs['Surface'].links[0].from_socket if out.inputs['Surface'].links else None
+        if src is None: continue
+        geo = nt.nodes.new('ShaderNodeNewGeometry'); lp = nt.nodes.new('ShaderNodeLightPath')
+        mul = nt.nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'
+        nt.links.new(geo.outputs['Backfacing'], mul.inputs[0]); nt.links.new(lp.outputs['Is Camera Ray'], mul.inputs[1])
+        em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (0.86, 0.88, 0.88, 1); em.inputs['Strength'].default_value = 1.0
+        mx = nt.nodes.new('ShaderNodeMixShader')
+        nt.links.new(mul.outputs[0], mx.inputs[0]); nt.links.new(src, mx.inputs[1]); nt.links.new(em.outputs[0], mx.inputs[2])
+        nt.links.new(mx.outputs[0], out.inputs['Surface'])
+    print('roof back faces lit:', sorted(roof_m - other_m), flush=True)
+
+
 def frames(work, blend, width=1280, every=1, samples=4, only=None, preview=False):
     import bpy, mathutils
     from bpy_extras.object_utils import world_to_camera_view
     sys.path.insert(0, HERE)
     import render_u as R
     bpy.ops.wm.open_mainfile(filepath=blend)
-    R.setup_materials(); bvh = R.ground_bvh()
+    R.setup_materials(); opal_rooflights(R); bvh = R.ground_bvh()
     tl = {e['id']: e for e in timeline(work)}
     shots = [s for s in SHOTS if s['kind'] == '3d' and (not only or s['id'] in only)]
     for s in SHOTS:                                         # every ground-level eye is kept clear of trees
@@ -253,10 +292,10 @@ def frames(work, blend, width=1280, every=1, samples=4, only=None, preview=False
     def pt(p):
         x, y = xy(p[0], p[1]); return mathutils.Vector((x, y, zof(p[2], x, y)))
 
-    def project(co):
+    def project(co, occ=True):
         v = world_to_camera_view(sc, cam, co)
         vis = v.z > 0 and -0.05 < v.x < 1.05 and -0.05 < v.y < 1.05
-        if vis:                                             # hidden behind the building?
+        if vis and occ:                                     # hidden behind the building?
             d = co - cam.location; hit, loc, *_ = sc.ray_cast(dg, cam.location, d.normalized(), distance=d.length - 0.6)
             vis = not hit
         return [round(v.x, 4), round(1 - v.y, 4), bool(vis)]
@@ -296,11 +335,12 @@ def frames(work, blend, width=1280, every=1, samples=4, only=None, preview=False
                     tz = catmull([(zof(k[1][2], tx, ty),) for k in keys], t)[0]
                 cam.rotation_euler = (mathutils.Vector((tx, ty, tz)) - eye).to_track_quat('-Z', 'Y').to_euler()
             bpy.context.view_layer.update()
-            pf = {lab: project(pt(p)) for lab, p in s.get('pins', []) + (shop_pins if s.get('accent') else [])}
+            occ = s.get('occlude', True)
+            pf = {lab: project(pt(p), occ) for lab, p in s.get('pins', []) + (shop_pins if s.get('accent') else [])}
             if s.get('kiblat'):
-                pf['_C'] = project(pt((0, 0, 'GF+0'))); pf['_K'] = project(pt((62, 292.3, 'GF+0')))
-                pf['_N'] = project(pt((40, 0, 'GF+0')))
-                pf['KIBLAT 292.3°'] = project(pt((44, 292.3, 'GF+0')))
+                pf['_C'] = project(pt((0, 0, 'GF+0')), False); pf['_K'] = project(pt((62, 292.3, 'GF+0')), False)
+                pf['_N'] = project(pt((40, 0, 'GF+0')), False)
+                pf['KIBLAT 292.3°'] = project(pt((36, 292.3, 'GF+0')), False)
             pins[f] = pf
             fp = os.path.join(od, f'f{f:04d}.png')
             if os.path.exists(fp): continue

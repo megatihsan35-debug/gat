@@ -399,7 +399,7 @@ def shot_card(work, s, e, cache, bg_frames=None):
         if sid == 'name' and bg_frames:                               # the aerial held, darkened, the name over it
             b = bg_frames[-1]; z = 1.0 + 0.035 * i / n
             fr = b.resize((int(W * z), int(IH * z)), Image.LANCZOS).crop((int(W * (z - 1) / 2), int(IH * (z - 1) / 2), int(W * (z - 1) / 2) + W, int(IH * (z - 1) / 2) + IH))
-            dk = 0.55 * smooth(t / 1.2)
+            dk = 0.64 * smooth(t / 1.2)
             fr = Image.fromarray((np.asarray(fr, np.float32) * (1 - dk) + np.array((10, 28, 30), np.float32) * dk).astype(np.uint8))
             col = (247, 245, 239)
         else:
@@ -422,7 +422,7 @@ def shot_card(work, s, e, cache, bg_frames=None):
             spaced(d, (W / 2, y), s['cap'], font('InterDisplay-SemiBold', 88), col + (A,), 0.22, 'm')
             if s.get('sub'):
                 a2 = int(255 * smooth((t - 1.2) / 1.0) * smooth((T - 0.25 - t) / 0.8))
-                spaced(d, (W / 2, y + 122), s['sub'], font('Inter-Light', 22), (156, 200, 204, a2), 0.32, 'm')
+                spaced(d, (W / 2, y + 122), s['sub'], font('Inter-Regular', 22), (186, 222, 224, a2), 0.32, 'm')
             if s.get('credits'):
                 a3 = int(255 * smooth((t - 2.6) / 1.0) * smooth((T - 0.25 - t) / 0.8))
                 for k, c in enumerate(s['credits']):
@@ -466,7 +466,8 @@ def post(work, out_mp4, only=None):
     if not only:
         mix = os.path.join(work, 'mix.wav')
         if not os.path.exists(mix): music(work)
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', vid, '-i', mix, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k',
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', vid, '-i', mix, '-c:v', 'copy', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11',
+                        '-ar', str(SR), '-c:a', 'aac', '-b:a', '256k',
                         '-shortest', '-movflags', '+faststart', out_mp4], check=True)
     print('film', out_mp4)
 
