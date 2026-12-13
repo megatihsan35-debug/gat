@@ -51,13 +51,27 @@ def to_rgb(im):
     return im.convert('RGB')
 
 
-def shot_levels(paths):
+CURVE = {'gate', 'arcade', 'court', 'pool', 'bridge'}             # shots graded with their own tone curve
+
+
+def shot_levels(paths, curve=False):
     """fixed levels for a shot (no flicker): percentiles over a few frames"""
     Ls = []
     for p in paths:
         a = np.asarray(to_rgb(Image.open(p)).resize((320, 134)), np.float32) / 255
         Ls.append((0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]).ravel())
-    L = np.concatenate(Ls); return float(np.percentile(L, 1.0)), float(np.percentile(L, 99.6))
+    L = np.concatenate(Ls); lo, hi = float(np.percentile(L, 1.0)), float(np.percentile(L, 99.6))
+    if not curve: return lo, hi
+    # bright interiors pile up near white: a fixed tone curve from this shot's own percentiles (walls keep their shading)
+    Ln = []
+    for p in paths:
+        a = np.asarray(to_rgb(Image.open(p)).resize((320, 134)), np.float32) / 255
+        sky = (a[..., 2] > a[..., 0] + 0.05) & (a.mean(2) > 0.5)
+        Ln.append((0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2])[~sky])
+    Ln = np.concatenate(Ln); q = [0.5, 5, 25, 50, 75, 92, 99.5]
+    xs = np.maximum.accumulate(np.percentile(Ln, q) + np.arange(7) * 1e-4)
+    ys = np.array([0.0, 0.10, 0.36, 0.58, 0.76, 0.90, 1.0])
+    return lo, hi, xs.tolist(), ys.tolist()
 
 
 _scr = {}
@@ -88,9 +102,12 @@ def grade(im, lv=None, accent=False, dusk=False, ink=True, seed=0, ht_mix=0.38, 
     if im.size != size: im = im.resize(size, Image.LANCZOS)
     a = np.asarray(im, np.float32) / 255; h, w, _ = a.shape
     L0 = 0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]
-    lo, hi = lv if lv else (np.percentile(L0, 1), np.percentile(L0, 99.6))
-    L = np.clip((L0 - lo) / max(1e-3, hi - lo), 0, 1)
-    L = L ** 1.12; L = 0.55 * L + 0.45 * smooth(L)                     # an S: depth in the shadows, air in the lights
+    if lv and len(lv) > 2:                                            # per-shot tone curve (bright interiors)
+        L = np.interp(L0, lv[2], lv[3]); L = 0.8 * L + 0.2 * smooth(L)
+    else:
+        lo, hi = lv if lv else (np.percentile(L0, 1), np.percentile(L0, 99.6))
+        L = np.clip((L0 - lo) / max(1e-3, hi - lo), 0, 1)
+        L = L ** 1.12; L = 0.55 * L + 0.45 * smooth(L)                 # an S: depth in the shadows, air in the lights
     veg = (a[..., 1] > a[..., 0] + 0.025) & (a[..., 1] > a[..., 2] + 0.025)
     L = np.where(veg, L + 0.14 * (1 - L), L)                          # the site reads paler than the building (board tone)
     sky = (a[..., 2] > a[..., 0] + 0.05) & (L0 > 0.5) & ~veg
@@ -207,7 +224,7 @@ def interp(work, sid):
 def shot3d(work, s, e, cache):
     sid = s['id']; n = int(round(e['secs'] * FPS))
     src = interp(work, sid); fs = sorted(glob.glob(os.path.join(src, 'f*.png')))
-    lv = shot_levels([fs[0], fs[len(fs) // 2], fs[-1]])
+    lv = shot_levels([fs[0], fs[len(fs) // 2], fs[-1]], curve=sid in CURVE)
     pj = os.path.join(work, 'pins', sid + '.json')
     P = json.load(open(pj))['pins'] if os.path.exists(pj) else {}
     P = {int(k): v for k, v in P.items()}; pal = {}
